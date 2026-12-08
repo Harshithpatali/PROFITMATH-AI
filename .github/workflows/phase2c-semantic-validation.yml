@@ -2,6 +2,11 @@ name: Phase 2C — Semantic validation
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase2c-semantic-validation.yml'
+      - 'scripts/phase2c_semantic_validation.py'
 
 permissions:
   contents: read
