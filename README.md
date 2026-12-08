@@ -70,3 +70,21 @@ Create an R2 API token limited to this bucket with object read/write permissions
 ## Phase 1
 
 See [docs/RESEARCH_SPEC.md](docs/RESEARCH_SPEC.md) and [scripts/audit_dataset.py](scripts/audit_dataset.py).
+
+## Optional Backblaze B2 backup
+
+The Phase 1 workflow can also back up the same acquisition artifacts to Backblaze B2 using its S3-Compatible API. This is optional: R2 remains the primary destination, and the B2 step is skipped when its secrets are absent.
+
+Create a **private** B2 bucket in the Backblaze console, then create a standard application key restricted to that bucket with file upload/write access. For S3-compatible SDK integrations, Backblaze documents enabling `listAllBucketNames` for bucket-restricted keys where required by the SDK. Never use the master application key.
+
+Add these repository Actions secrets:
+
+| Secret | Value |
+|---|---|
+| `BACKBLAZE_B2_KEY_ID` | Standard application key ID |
+| `BACKBLAZE_B2_APPLICATION_KEY` | Standard application key secret (shown once) |
+| `BACKBLAZE_B2_ENDPOINT` | Bucket region endpoint, e.g. `https://s3.us-west-004.backblazeb2.com` |
+| `BACKBLAZE_B2_REGION` | Region code from the bucket endpoint, e.g. `us-west-004` |
+| `BACKBLAZE_B2_BUCKET_NAME` | Exact private bucket name |
+
+The workflow uploads the archive, checksum and audit JSON to `raw/complete-journey/phase1/` and verifies object sizes with HEAD requests. B2 is a second copy, not a substitute for verifying dataset licensing and the primary R2 upload.
