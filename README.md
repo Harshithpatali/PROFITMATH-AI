@@ -2,65 +2,79 @@
 
 **Mathematical Intelligence for Customer Profitability & Revenue Optimization**
 
-Research-grade retail decision science combining probabilistic customer valuation, econometrics, causal inference, and constrained profit optimization.
+A research-oriented retail decision-science project combining customer analytics, econometrics, causal inference and constrained profit optimization. The project deliberately separates observed behaviour, causal claims and scenario-based contribution profit.
 
 ## Research objective
 
-Maximize expected incremental customer contribution profit under transparent cost assumptions and operational constraints. The project distinguishes observed sales, estimated causal effects, and scenario-based contribution profit.
+Develop defensible evidence and decision methods to improve expected customer contribution profit under explicit cost assumptions and operational constraints.
 
 ## Dataset
 
-Primary dataset: [dunnhumby — The Complete Journey](https://www.dunnhumby.com/source-files/).
+Primary source: [dunnhumby — The Complete Journey](https://www.dunnhumby.com/source-files/).
 
-Download the official dataset and review its current usage terms. Raw dataset files are not committed to this repository. The Phase 1 Kaggle workflow (when configured) stores the downloaded archive locally in the runner, validates it, and publishes the approved archive to private Cloudflare R2.
+The Phase 1 acquisition workflow obtained the eight expected CSV tables from the configured Kaggle mirror, performed a structural audit, generated a SHA-256 checksum and uploaded the archive to a **private Backblaze B2 bucket**. Raw files are not committed to this repository. Review the official dataset usage terms before redistribution.
 
-## Research engines
+## Current project status
 
-1. **Customer Value:** purchase-frequency models, monetary value, retention and survival analysis.
-2. **Demand & Causal Economics:** price elasticity, panel econometrics, campaign effects and heterogeneous treatment effects where identification is defensible.
-3. **Profit Optimization:** constrained discount and marketing-budget allocation under contribution-margin scenarios.
+- **Phase 1 — Acquisition and structural audit:** completed. Eight expected tables were present.
+- **Phase 2 — Deep audit and EDA:** reproducible script and manually triggered GitHub Actions workflow added. Run it to produce the full reports from the private B2 archive.
+- **Predictive and causal modelling:** intentionally not started. Model work begins only after the data-quality findings, table relationships, variable definitions and chronological validation design have been reviewed.
 
-## Repository status
+## Research engines (planned)
 
-Phase 1: dataset acquisition and research design. Model development starts only after data quality, table relationships, variable definitions and chronological evaluation design are reviewed.
+1. **Customer value:** recency/frequency/monetary diagnostics, probabilistic repeat-purchase models and survival analysis where assumptions are supported.
+2. **Demand and price response:** product-store-week panel construction, price/promotion diagnostics and panel econometrics.
+3. **Campaign response:** assignment, coupon availability, redemption, display and mailer exposure kept distinct; observational identification diagnostics before any causal interpretation.
+4. **Profit optimization:** constrained allocation under transparent contribution-margin and campaign-cost scenarios.
 
-## Backblaze B2 object storage
+## Storage
 
-Backblaze B2 is the sole object-storage destination for this project.
+Backblaze B2 is the sole object-storage destination.
 
-- Bucket: set via the `BACKBLAZE_B2_BUCKET_NAME` GitHub secret
-- Access: private
-- API: S3-compatible
-- Object prefix: `raw/complete-journey/phase1/`
-
-Create a private B2 bucket and a standard application key restricted to that bucket with upload/write and read access for upload verification. Use the bucket's S3 endpoint and region. Do not use the master application key.
+- Private bucket name is supplied through `BACKBLAZE_B2_BUCKET_NAME`.
+- Phase 1 raw archive prefix: `raw/complete-journey/phase1/`.
+- Phase 2 EDA report prefix: `reports/complete-journey/phase2-eda/`.
+- Use a standard application key restricted to the bucket with read/write access. Do not use the master application key.
 
 ## GitHub Actions secrets
 
-Configure the following repository secrets before running the acquisition workflow:
+- `KAGGLE_USERNAME`
+- `KAGGLE_KEY`
+- `BACKBLAZE_B2_KEY_ID`
+- `BACKBLAZE_B2_APPLICATION_KEY`
+- `BACKBLAZE_B2_ENDPOINT`
+- `BACKBLAZE_B2_REGION`
+- `BACKBLAZE_B2_BUCKET_NAME`
 
-| Secret | Purpose |
-|---|---|
-| `KAGGLE_USERNAME` | Kaggle account username |
-| `KAGGLE_KEY` | Kaggle API key |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| `CLOUDFLARE_R2_ACCESS_KEY_ID` | R2 S3-compatible access key ID |
-| `CLOUDFLARE_R2_SECRET_ACCESS_KEY` | R2 S3-compatible secret access key |
-| `CLOUDFLARE_R2_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+Never commit or paste secret values into issues, logs or source files.
 
-Create an R2 API token limited to this bucket with object read/write permissions. Do not use the general Cloudflare account API token for S3 uploads.
+## Phase 2: deep audit and EDA
+
+Run [Phase 2 — Deep data audit and exploratory analysis](.github/workflows/phase2-eda.yml) from the Actions tab. It downloads the Phase 1 archive from private B2, verifies its SHA-256 checksum, extracts the data, runs the chunked analysis, and uploads reports to B2 and as a 30-day GitHub Actions artifact.
+
+The EDA outputs include:
+- file hashes, sizes, row counts, columns and missingness for dimension tables;
+- key uniqueness and duplicate mapping diagnostics;
+- transaction numeric ranges, zero/negative counts and sampled quantiles;
+- transaction counts by day, week, household, store and product;
+- product taxonomy and demographic distributions;
+- campaign/coupon/redemption mapping checks;
+- chunked profiling of the large product-store-week causal-data panel;
+- diagnostic plots and a machine-readable `eda_summary.json`.
+
+The script does not drop, deduplicate or overwrite source records. Chunk-local duplicate checks are explicitly labelled and do not certify global uniqueness.
 
 ## Research guardrails
 
-- Transaction sales value is not automatically net customer-paid revenue or retailer contribution profit.
-- Complete Journey does not contain a complete COGS, fulfilment, payment, service or returns ledger; contribution profit requires explicit scenario assumptions.
-- Campaign assignment and coupon redemption are observational, not randomized. Redemption is a post-assignment behaviour and must not be treated as randomized treatment.
-- Time is represented by sequential day/week indices; do not invent calendar dates.
+- Transaction `SALES_VALUE` is not automatically net customer-paid revenue or retailer contribution profit.
+- The dataset has no complete COGS, fulfilment, payment, service or returns ledger; profit results require clearly labelled scenario assumptions.
+- Campaign assignment and coupon receipt are observational, not randomized. Coupon redemption is a post-assignment behaviour, not randomized treatment.
+- TypeA coupon targeting uses prior purchase behaviour; household-level coupon allocation is not fully observable.
+- Time is represented by sequential day/week indices. Do not invent calendar dates.
+- Demographics cover only a subset of households.
 - Use chronological train/validation/final holdout splits and prevent future-information leakage.
-- Report uncertainty and baseline comparisons. Do not promise arbitrary accuracy thresholds.
+- Report uncertainty, baselines, overlap and sensitivity. Do not promise arbitrary accuracy thresholds.
 
-## Phase 1
+## Research specification
 
-See [docs/RESEARCH_SPEC.md](docs/RESEARCH_SPEC.md) and [scripts/audit_dataset.py](scripts/audit_dataset.py).
-
-## Backblaze B2 configuration\n\nThe Phase 1 workflow uploads the acquired archive, checksum and audit JSON only to Backblaze B2. The upload is mandatory: the workflow fails if any B2 secret is missing or an object-size verification fails.\n
+See [docs/RESEARCH_SPEC.md](docs/RESEARCH_SPEC.md) and [docs/EDA_PLAN.md](docs/EDA_PLAN.md).
