@@ -1,0 +1,123 @@
+name: Phase 1 — Acquire and publish dataset to R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      kaggle_dataset:
+        description: "Kaggle dataset slug (owner/dataset). Use a dataset that lawfully redistributes the official Complete Journey archive."
+        required: true
+        default: "frtgnn/dunnhumby-the-complete-journey"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase1-acquisition
+  cancel-in-progress: false
+
+jobs:
+  acquire-audit-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas pyarrow boto3 kaggle
+
+      - name: Configure Kaggle credentials
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+        run: |
+          test -n "$KAGGLE_USERNAME" || (echo "Missing KAGGLE_USERNAME secret" && exit 1)
+          test -n "$KAGGLE_KEY" || (echo "Missing KAGGLE_KEY secret" && exit 1)
+          mkdir -p ~/.kaggle
+          python - <<'PY'
+          import json, os
+          p=os.path.expanduser("~/.kaggle/kaggle.json")
+          with open(p,"w") as f:
+              json.dump({"username":os.environ["KAGGLE_USERNAME"],"key":os.environ["KAGGLE_KEY"]},f)
+          os.chmod(p,0o600)
+          PY
+
+      - name: Download dataset
+        env:
+          DATASET: ${{ inputs.kaggle_dataset }}
+        run: |
+          mkdir -p data/raw
+          kaggle datasets download -d "$DATASET" -p data/raw --unzip
+          find data/raw -maxdepth 2 -type f -printf '%p %s bytes\\n' | head -100
+
+      - name: Locate and audit expected CSVs
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          required = ["transaction_data.csv","product.csv","hh_demographic.csv","campaign_desc.csv",
+                      "campaign_table.csv","coupon.csv","coupon_redempt.csv","causal_data.csv"]
+          root=Path("data/raw")
+          for name in required:
+              matches=list(root.rglob(name))
+              if not matches:
+                  raise SystemExit(f"Required table not found: {name}")
+              target=root/name
+              if matches[0] != target:
+                  shutil.copy2(matches[0],target)
+          PY
+          python scripts/audit_dataset.py --data-dir data/raw --output reports/phase1_data_audit.json
+
+      - name: Prepare archive and manifest
+        run: |
+          mkdir -p artifacts
+          tar -czf artifacts/complete-journey-raw.tar.gz -C data/raw \
+            transaction_data.csv product.csv hh_demographic.csv campaign_desc.csv \
+            campaign_table.csv coupon.csv coupon_redempt.csv causal_data.csv
+          sha256sum artifacts/complete-journey-raw.tar.gz > artifacts/complete-journey-raw.tar.gz.sha256
+          cp reports/phase1_data_audit.json artifacts/
+
+      - name: Upload to private Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.CLOUDFLARE_R2_ENDPOINT }}
+          BUCKET: profitmath-ai-data
+        run: |
+          python - <<'PY'
+          import os
+          required=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","R2_ENDPOINT"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing R2 secrets: "+", ".join(missing))
+          PY
+          python -m pip install boto3
+          aws --version
+          python - <<'PY'
+          import boto3, os
+          from pathlib import Path
+          s3=boto3.client("s3",endpoint_url=os.environ["R2_ENDPOINT"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name="auto")
+          bucket=os.environ["BUCKET"]
+          for p in sorted(Path("artifacts").glob("*")):
+              key="raw/complete-journey/phase1/"+p.name
+              s3.upload_file(str(p),bucket,key)
+              print("Uploaded",key,p.stat().st_size,"bytes")
+          PY
+
+      - name: Upload audit report as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase1-audit
+          path: artifacts/
+          retention-days: 14
