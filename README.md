@@ -17,7 +17,7 @@ The Phase 1 acquisition workflow obtained the eight expected CSV tables from the
 ## Current project status
 
 - **Phase 1 — Acquisition and structural audit:** completed. Eight expected tables were present.
-- **Phase 2 — Deep audit and EDA:** reproducible script and manually triggered GitHub Actions workflow added. Run it to produce the full reports from the private B2 archive.
+- **Phase 2 — Deep audit and EDA:** completed; reports stored in private B2.\n- **Phase 2B — Global integrity investigation:** completed; duplicate keys and transaction anomalies quantified without modifying raw data.\n- **Phase 2C — Semantic validation:** completed; repeated promotional keys classified, transaction anomalies contextualized, and financial field definitions documented.\n- **Phase 2D — Source-level semantic investigation:** implemented; investigating conflict concentration and quantity semantics before modelling.
 - **Predictive and causal modelling:** intentionally not started. Model work begins only after the data-quality findings, table relationships, variable definitions and chronological validation design have been reviewed.
 
 ## Research engines (planned)
