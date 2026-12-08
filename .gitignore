@@ -1,0 +1,12 @@
+data/raw/*
+data/processed/*
+*.parquet
+*.csv
+*.zip
+*.tar.gz
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+reports/*.json
+!reports/.gitkeep
