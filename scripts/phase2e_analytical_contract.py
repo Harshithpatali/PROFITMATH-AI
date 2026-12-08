@@ -99,21 +99,20 @@ def main():
           THEN true ELSE false END AS within_product_unit_demand_eligible,
         CASE WHEN try_cast(t.QUANTITY AS DOUBLE)>0
                AND coalesce(p.product_analytical_class,'unknown_product_id')='classified_merchandise'
-               AND try_cast(t.SALES_VALUE AS DOUBLE) IS NOT NULL
+               AND try_cast(t.SALES_VALUE AS DOUBLE)>0
                AND try_cast(t.RETAIL_DISC AS DOUBLE) IS NOT NULL
                AND try_cast(t.COUPON_MATCH_DISC AS DOUBLE) IS NOT NULL
           THEN true ELSE false END AS documented_price_formula_inputs_available,
-        CASE WHEN try_cast(t.QUANTITY AS DOUBLE)=0 THEN 'zero_quantity'
+        CASE WHEN try_cast(t.QUANTITY AS DOUBLE) IS NULL THEN 'missing_or_non_numeric_quantity'
+             WHEN try_cast(t.QUANTITY AS DOUBLE)=0 THEN 'zero_quantity'
              WHEN try_cast(t.QUANTITY AS DOUBLE)<0 THEN 'negative_quantity'
-             WHEN try_cast(t.QUANTITY AS DOUBLE) IS NULL THEN 'missing_or_non_numeric_quantity'
              WHEN coalesce(p.product_analytical_class,'unknown_product_id')<>'classified_merchandise'
                THEN coalesce(p.product_analytical_class,'unknown_product_id')
-             WHEN try_cast(t.SALES_VALUE AS DOUBLE)=0 THEN 'zero_sales_value'
-             WHEN try_cast(t.SALES_VALUE AS DOUBLE)<0 THEN 'negative_sales_value'
              ELSE 'eligible_for_within_product_unit_analysis'
         END AS unit_analysis_status,
         CASE WHEN try_cast(t.QUANTITY AS DOUBLE)>0
-               AND try_cast(t.SALES_VALUE AS DOUBLE) IS NOT NULL
+               AND coalesce(p.product_analytical_class,'unknown_product_id')='classified_merchandise'
+               AND try_cast(t.SALES_VALUE AS DOUBLE)>0
                AND try_cast(t.RETAIL_DISC AS DOUBLE) IS NOT NULL
                AND try_cast(t.COUPON_MATCH_DISC AS DOUBLE) IS NOT NULL
           THEN (try_cast(t.SALES_VALUE AS DOUBLE) -
@@ -121,11 +120,13 @@ def main():
                 nullif(try_cast(t.QUANTITY AS DOUBLE),0)
           ELSE NULL END AS loyalty_card_price_formula_candidate,
         CASE WHEN try_cast(t.QUANTITY AS DOUBLE)>0
-               AND try_cast(t.SALES_VALUE AS DOUBLE) IS NOT NULL
+               AND coalesce(p.product_analytical_class,'unknown_product_id')='classified_merchandise'
+               AND try_cast(t.SALES_VALUE AS DOUBLE)>0
                AND try_cast(t.COUPON_MATCH_DISC AS DOUBLE) IS NOT NULL
           THEN (try_cast(t.SALES_VALUE AS DOUBLE)-try_cast(t.COUPON_MATCH_DISC AS DOUBLE)) /
                 nullif(try_cast(t.QUANTITY AS DOUBLE),0)
-          ELSE NULL END AS non_loyalty_card_price_formula_candidate
+          ELSE NULL END AS non_loyalty_card_price_formula_candidate,
+        CASE WHEN try_cast(t.SALES_VALUE AS DOUBLE)=0 THEN true ELSE false END AS zero_sales_value_flag
       FROM tx t LEFT JOIN product_classified p USING(PRODUCT_ID)""")
 
     # Full row-level derived Parquet: all source rows retained, with explicit
