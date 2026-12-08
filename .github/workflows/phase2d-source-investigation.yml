@@ -1,0 +1,112 @@
+name: Phase 2D — Source-level semantic investigation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase2d-source-investigation.yml'
+      - 'scripts/phase2d_source_investigation.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase2d-source-investigation
+  cancel-in-progress: false
+
+jobs:
+  source-investigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas duckdb boto3
+      - name: Download immutable source and Phase 2C reports
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os
+          required=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing B2 secrets: "+", ".join(missing))
+          PY
+          mkdir -p artifacts data/raw reports/phase2c reports/phase2d
+          python - <<'PY'
+          import boto3,os
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+            aws_access_key_id=os.environ["B2_KEY_ID"],
+            aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+            region_name=os.environ["B2_REGION"])
+          b=os.environ["B2_BUCKET"]
+          objects=[
+            ("raw/complete-journey/phase1/complete-journey-raw.tar.gz","artifacts/raw.tar.gz"),
+            ("raw/complete-journey/phase1/complete-journey-raw.tar.gz.sha256","artifacts/raw.tar.gz.sha256")]
+          names=["causal_duplicate_records.csv","causal_duplicate_key_classification.csv",
+            "transaction_anomalies_with_context.csv","transaction_anomaly_product_context_top500.csv"]
+          objects += [("reports/complete-journey/phase2c/"+n,"reports/phase2c/"+n) for n in names]
+          for key,path in objects:
+            s3.download_file(b,key,path); print("Downloaded",key)
+          PY
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          f=Path("artifacts/raw.tar.gz")
+          expected=Path("artifacts/raw.tar.gz.sha256").read_text().strip().split()[0]
+          h=hashlib.sha256()
+          with f.open("rb") as stream:
+            for chunk in iter(lambda:stream.read(8*1024*1024),b""): h.update(chunk)
+          if h.hexdigest().lower()!=expected.lower(): raise SystemExit("Raw archive SHA256 mismatch")
+          print("Raw archive SHA256 verified:",h.hexdigest())
+          PY
+          tar -xzf artifacts/raw.tar.gz -C data/raw
+      - name: Run Phase 2D investigation
+        run: |
+          python -m py_compile scripts/phase2d_source_investigation.py
+          python scripts/phase2d_source_investigation.py --data-dir data/raw --phase2c-dir reports/phase2c --output-dir reports/phase2d --memory-limit 4GB --threads 2
+          test -s reports/phase2d/phase2d_investigation_summary.json
+          test -s reports/phase2d/phase2d_decision_log.csv
+      - name: Upload durable reports to private Backblaze B2
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import boto3,os
+          from pathlib import Path
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+            aws_access_key_id=os.environ["B2_KEY_ID"],
+            aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+            region_name=os.environ["B2_REGION"])
+          b=os.environ["B2_BUCKET"]; prefix="reports/complete-journey/phase2d/"
+          files=sorted(p for p in Path("reports/phase2d").glob("*") if p.is_file())
+          if not files: raise SystemExit("No Phase 2D reports found")
+          for p in files:
+            key=prefix+p.name; s3.upload_file(str(p),b,key)
+            head=s3.head_object(Bucket=b,Key=key)
+            if head["ContentLength"]!=p.stat().st_size: raise RuntimeError("Size mismatch: "+key)
+            print("Verified",key,head["ContentLength"])
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase2d-source-investigation
+          path: |
+            reports/phase2d/*.csv
+            reports/phase2d/*.json
+          if-no-files-found: error
+          retention-days: 90
