@@ -28,6 +28,7 @@ def main():
     if missing: raise SystemExit("Missing required files: "+", ".join(missing))
     tx=q(root/"transaction_data.csv"); causal=q(root/"causal_data.csv")
     con=duckdb.connect()
+    (out/"duckdb_tmp").mkdir(parents=True,exist_ok=True)
     con.execute(f"SET memory_limit='{a.memory_limit}'")
     con.execute(f"SET threads={int(a.threads)}")
     con.execute("SET preserve_insertion_order=false")
