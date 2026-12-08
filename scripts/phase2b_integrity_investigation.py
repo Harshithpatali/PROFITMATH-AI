@@ -69,7 +69,8 @@ def main():
         count(*) total_rows
       FROM tx
     """).fetchdf().iloc[0].to_dict()
-    summary["transaction"]={"row_flags":{k:int(v) for k,v in flags.items()},\n      "anomaly_extract_rows":int(con.execute(f"SELECT count(*) FROM ({anomaly_sql})").fetchone()[0]),
+    summary["transaction"]={"row_flags":{k:int(v) for k,v in flags.items()},
+      "anomaly_extract_rows":int(con.execute(f"SELECT count(*) FROM ({anomaly_sql})").fetchone()[0]),
       "extract":"transaction_anomaly_records.csv",
       "columns_in_extract":["household_key","BASKET_ID","DAY","PRODUCT_ID","QUANTITY","SALES_VALUE","STORE_ID","RETAIL_DISC","TRANS_TIME","WEEK_NO","COUPON_DISC","COUPON_MATCH_DISC","flag_zero_quantity","flag_extreme_quantity","flag_zero_sales","flag_negative_quantity","flag_negative_sales"],
       "grain_checks":"Global candidate-grain duplicate summaries are reported separately; no key is assumed to be definitive."}
