@@ -100,7 +100,6 @@ jobs:
           if missing: raise SystemExit("Missing R2 secrets: "+", ".join(missing))
           PY
           python -m pip install boto3
-          aws --version
           python - <<'PY'
           import boto3, os
           from pathlib import Path
