@@ -51,9 +51,22 @@ jobs:
               s3.download_file(bucket,prefix+name,"artifacts/"+name)
               print("Downloaded",name)
           PY
-          cd artifacts
-          sha256sum -c complete-journey-raw.tar.gz.sha256
-          tar -xzf complete-journey-raw.tar.gz -C ../data/raw
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          archive=Path("artifacts/complete-journey-raw.tar.gz")
+          checksum=Path("artifacts/complete-journey-raw.tar.gz.sha256")
+          expected=checksum.read_text().strip().split()[0]
+          digest=hashlib.sha256()
+          with archive.open("rb") as stream:
+              for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                  digest.update(chunk)
+          actual=digest.hexdigest()
+          if actual.lower() != expected.lower():
+              raise SystemExit(f"SHA256 mismatch: expected {expected}, got {actual}")
+          print(f"SHA256 verified: {actual}")
+          PY
+          tar -xzf artifacts/complete-journey-raw.tar.gz -C data/raw
       - name: Run chunked audit and EDA
         run: |
           python scripts/eda_complete_journey.py --data-dir data/raw --output-dir reports/eda --chunksize 500000
