@@ -65,7 +65,7 @@ def main():
     by_dept=con.execute("""SELECT coalesce(p.DEPARTMENT,'<NULL>') department,
       coalesce(p.COMMODITY_DESC,'<NULL>') commodity_desc,
       count(*) conflict_keys,count(DISTINCT d.PRODUCT_ID) products,
-      count(DISTINCT d.STORE_ID) stores,count(DISTINCT d.WEEK_NO) weeks,
+      count(DISTINCT d.STORE_ID) stores,count(DISTINCT d.WEEK_NO) AS week_count,
       count(*) FILTER(WHERE t.PRODUCT_ID IS NOT NULL) keys_with_transactions
       FROM dup_key d LEFT JOIN prod p USING(PRODUCT_ID)
       LEFT JOIN tx_product_store_week t USING(PRODUCT_ID,STORE_ID,WEEK_NO)
