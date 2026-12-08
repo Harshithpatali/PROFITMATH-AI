@@ -114,6 +114,39 @@ jobs:
               print("Uploaded",key,p.stat().st_size,"bytes")
           PY
 
+
+      - name: Upload backup to Backblaze B2 (optional)
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          if [ -z "$B2_KEY_ID" ] || [ -z "$B2_APPLICATION_KEY" ] || [ -z "$B2_ENDPOINT" ] || [ -z "$B2_REGION" ] || [ -z "$B2_BUCKET" ]; then
+            echo "Backblaze B2 secrets are incomplete; skipping optional B2 backup."
+            exit 0
+          fi
+          python - <<'PY'
+          import boto3, os
+          from pathlib import Path
+          s3 = boto3.client(
+              "s3",
+              endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_KEY_ID"],
+              aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+              region_name=os.environ["B2_REGION"],
+          )
+          bucket = os.environ["B2_BUCKET"]
+          for path in sorted(Path("artifacts").glob("*")):
+              key = "raw/complete-journey/phase1/" + path.name
+              s3.upload_file(str(path), bucket, key)
+              head = s3.head_object(Bucket=bucket, Key=key)
+              if head["ContentLength"] != path.stat().st_size:
+                  raise RuntimeError(f"Size verification failed for {key}")
+              print(f"Verified B2 upload: {key} ({head['ContentLength']} bytes)")
+          PY
+
       - name: Upload audit report as workflow artifact
         uses: actions/upload-artifact@v4
         with:
