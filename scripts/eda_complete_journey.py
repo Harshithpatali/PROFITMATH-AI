@@ -73,7 +73,7 @@ def main():
     report["transaction_quality"]={"numeric":numeric,"sample_quantiles":{c:{str(q):float(samp[c].quantile(q)) for q in [0,.01,.05,.25,.5,.75,.95,.99,1]} for c in samp.columns},"distinct_households":len(ctr["household"]),"distinct_stores":len(ctr["store"]),"distinct_products":len(ctr["product"]),"product_dimension_unmatched_rows":unmatched_prod,"households_not_in_campaign_assignment_rows":unmatched_hh,"duplicate_transaction_grain_rows_within_chunks":key_dups}
     for k in ["day","week","household","store","product"]:
         pairs=ctr[k].most_common() if k in ["day","week"] else ctr[k].most_common(20)
-        pd.DataFrame(pairs,columns=["key","transaction_rows"]).to_csv(out+Path(f"transactions_{k}_counts.csv"),index=False)
+        pd.DataFrame(pairs,columns=["key","transaction_rows"]).to_csv(out / f"transactions_{k}_counts.csv",index=False)
     # Stream the 36m-row product-store-week panel.
     cp=root/"causal_data.csv"; prows=missing_cells=dups=unmatched=0; pc={k:Counter() for k in ["display","mailer","WEEK_NO","STORE_ID","PRODUCT_ID"]}
     for ch in pd.read_csv(cp,chunksize=a.chunksize,low_memory=False):
