@@ -110,6 +110,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: profitmath-phase2c-semantic-validation
-          path: reports/phase2c/*.csv
+          path: |
+            reports/phase2c/*.csv
+            reports/phase2c/*.json
           if-no-files-found: error
           retention-days: 90
