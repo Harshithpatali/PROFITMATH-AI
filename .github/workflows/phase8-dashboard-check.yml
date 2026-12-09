@@ -1,6 +1,7 @@
 name: PROFITMATH AI — Dashboard Checks
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -36,5 +37,8 @@ jobs:
           pip install 'numpy==1.26.4' 'pandas==2.2.3' 'pyarrow==17.0.0' 'scipy==1.14.1' 'streamlit>=1.41,<2' 'boto3>=1.34,<2'
       - name: Compile dashboard
         run: python -m py_compile app.py tests/test_dashboard.py
-      - name: Run dashboard and snapshot tests
-        run: python -m unittest discover -s tests -p 'test_dashboard.py' -v
+      - name: Run dashboard, optimizer and experiment design tests
+        run: |
+          python -m unittest discover -s tests -p 'test_dashboard.py' -v
+          python -m unittest discover -s tests -p 'test_interactive_promotion_optimizer.py' -v
+          python -m unittest discover -s tests -p 'test_promotion_experiment_design.py' -v
