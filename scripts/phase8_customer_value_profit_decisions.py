@@ -368,6 +368,18 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     validate_assumptions(config)
     if config.get("assumption_notice") is None:
         raise ValueError("Phase 8 assumptions must carry an explicit scenario-only notice")
+    forecast_reference = config.get("forecast_reference", {})
+    frozen_reference = {
+        "freeze_id": FREEZE_ID,
+        "development_cutoff_day_inclusive": train_end_day,
+        "forecast_horizon_day_index_units": horizon,
+        "purchase_days_model": "BG/NBD",
+        "bg_nbd_penalizer": float(freeze["selection"]["bg_nbd_penalizer"]),
+        "receipt_model": "historical_rate_x_customer_mean",
+    }
+    for key, value in frozen_reference.items():
+        if forecast_reference.get(key) != value:
+            raise ValueError(f"Phase 8 forecast reference mismatch for {key}")
 
     connection = duckdb.connect()
     connection.execute("SET threads=2")
@@ -429,9 +441,9 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
         GROUP BY PRODUCT_ID
         HAVING count(*) FILTER(WHERE customer_receipt_value_eligible = true) > 0
         ORDER BY retailer_receipts DESC
-        LIMIT 50
+        LIMIT {int(config.get("output_top_product_limit", 50))}
     """).fetchdf()
-    products["receipt_share_of_top50"] = products["retailer_receipts"] / products["retailer_receipts"].sum()
+    products["receipt_share_of_top_limit"] = products["retailer_receipts"] / products["retailer_receipts"].sum()
     products.to_csv(output_dir / "phase8_top_products_by_receipts.csv", index=False)
 
     top_department = connection.execute(f"""
@@ -630,8 +642,8 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
 
     policy_frame = pd.DataFrame(policy_rows)
     policy_frame.to_csv(output_dir / "phase8_scenario_policy_comparison.csv", index=False)
-    category_top = category.head(10).to_dict(orient="records")
-    product_top = products.head(10).to_dict(orient="records")
+    category_top = json.loads(category.head(10).to_json(orient="records"))
+    product_top = json.loads(products.head(10).to_json(orient="records"))
     positive_sensitivity = [
         row["base_scenario_uplift_scale"] for row in sensitivity_rows
         if row["expected_incremental_contribution_scenario"] > 0 and row["selected_contacts"] > 0
