@@ -51,10 +51,10 @@ jobs:
           cfg=Config(s3={"addressing_style":"path"})
           b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
               aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-              region_name=os.environ["B2_REGION"],config=cfg)
+              region_name="us-east-005",config=cfg)
           neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
               aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-              region_name=os.environ["AWS_REGION"],config=cfg)
+              region_name="ap-southeast-1",config=cfg)
           root=Path("data/phase5e")
           root.mkdir(parents=True,exist_ok=True)
           archive=root/"complete-journey-raw.tar.gz"
