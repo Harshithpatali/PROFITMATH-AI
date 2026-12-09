@@ -89,9 +89,9 @@ jobs:
                   continue
               key = "derived/dominicks/phase6d/cereal/" + path.name
               client.upload_file(str(path), bucket, key)
-              metadata = client.head_object(Bucket=bucket, Key=key)
-              if metadata["ContentLength"] != path.stat().st_size:
-                  raise RuntimeError("B2 output size mismatch: " + key)
+              objects = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=10).get("Contents", [])
+              if not any(item["Key"] == key and item["Size"] == path.stat().st_size for item in objects):
+                  raise RuntimeError("B2 listing/size verification failed: " + key)
               print("Verified private B2 output", key, path.stat().st_size)
           PY
       - name: Upload compact diagnostic JSON to Neon Object Storage
