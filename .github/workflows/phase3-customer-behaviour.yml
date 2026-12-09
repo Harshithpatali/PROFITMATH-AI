@@ -44,7 +44,7 @@ jobs:
           s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
             aws_access_key_id=os.environ["B2_KEY_ID"],
             aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-            region_name=os.environ["B2_REGION"])
+            region_name="us-east-005")
           b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase2e/"
           for name in ["transaction_analytics_contract.parquet","phase2e_analytical_contract.json"]:
             key=prefix+name; s3.download_file(b,key,"data/phase2e/"+name)
