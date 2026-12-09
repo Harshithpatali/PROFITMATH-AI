@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: profitmath-phase4b-rolling-origin
@@ -30,40 +31,32 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install 'numpy==1.26.4' 'pandas==2.2.3' 'scipy==1.14.1' 'duckdb==1.2.2' 'lifetimes==0.11.3' boto3
-      - name: Download Phase 2E analytical contract from private Backblaze B2
-        env:
-          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
-          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
-          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+      - name: Download the verified Phase 2E contract artifact from GitHub Actions
+        uses: actions/download-artifact@v4
+        with:
+          name: profitmath-phase2e-analytical-contract
+          repository: Harshithpatali/PROFITMATH-AI
+          run-id: 48140374658
+          github-token: \${{ github.token }}
+          path: data/phase2e
+      - name: Verify downloaded Phase 2E contract
         run: |
+          test -s data/phase2e/transaction_analytics_contract.parquet
+          test -s data/phase2e/phase2e_analytical_contract.json
           python - <<'PY'
-          import os
-          required = ["B2_KEY_ID", "B2_APPLICATION_KEY", "B2_ENDPOINT", "B2_REGION", "B2_BUCKET"]
-          missing = [key for key in required if not os.getenv(key)]
-          if missing:
-              raise SystemExit("Missing Backblaze secrets: " + ", ".join(missing))
-          import boto3
+          import hashlib, json
           from pathlib import Path
-          from botocore.config import Config
-          target = Path("data/phase2e/transaction_analytics_contract.parquet")
-          target.parent.mkdir(parents=True, exist_ok=True)
-          client = boto3.client(
-              "s3", endpoint_url=os.environ["B2_ENDPOINT"],
-              aws_access_key_id=os.environ["B2_KEY_ID"],
-              aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-              region_name=os.environ["B2_REGION"],
-              config=Config(s3={"addressing_style": "path"}),
-          )
-          client.download_file(
-              os.environ["B2_BUCKET"],
-              "analytics/complete-journey/phase2e/transaction_analytics_contract.parquet",
-              str(target),
-          )
-          if not target.is_file() or target.stat().st_size == 0:
-              raise RuntimeError("Phase 2E contract download is empty")
-          print("Downloaded Phase 2E contract bytes:", target.stat().st_size)
+          import duckdb
+          source=Path("data/phase2e/transaction_analytics_contract.parquet")
+          digest=hashlib.sha256(source.read_bytes()).hexdigest()
+          report=json.loads(Path("data/phase2e/phase2e_analytical_contract.json").read_text())
+          con=duckdb.connect()
+          count=con.execute("SELECT count(*) FROM read_parquet(?)",[str(source)]).fetchone()[0]
+          con.close()
+          if count != report["transaction_contract"]["total_transaction_rows"]:
+              raise SystemExit("Phase 2E artifact row count does not match its contract")
+          print("Verified Phase 2E rows:",count)
+          print("Parquet SHA256:",digest)
           PY
       - name: Compile and test rolling-origin design
         run: |
