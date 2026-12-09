@@ -49,7 +49,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       try_cast({col(mc,'store')} AS BIGINT) store,
       try_cast({col(mc,'upc')} AS BIGINT) upc,
       try_cast({col(mc,'week')} AS INTEGER) week_no,
-      try_cast({col(mc,'move')} AS DOUBLE) move,
+      try_cast({col(mc,'move')} AS DOUBLE) movement_units,
       try_cast({col(mc,'price')} AS DOUBLE) price,
       try_cast({col(mc,quantity_key)} AS DOUBLE) qty,
       try_cast({col(mc,'profit')} AS DOUBLE) profit,
@@ -64,13 +64,13 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       count(DISTINCT week_no) weeks,min(week_no) first_week,max(week_no) last_week,
       count(*) FILTER(WHERE ok=1) ok_valid_rows,count(*) FILTER(WHERE ok=0) ok_suspect_rows,
       count(*) FILTER(WHERE ok IS NULL) ok_missing_rows,
-      count(*) FILTER(WHERE move IS NULL) missing_move_rows,
+      count(*) FILTER(WHERE movement_units IS NULL) missing_move_rows,
       count(*) FILTER(WHERE price IS NULL OR price<=0) invalid_price_rows,
       count(*) FILTER(WHERE qty IS NULL OR qty<=0) invalid_bundle_qty_rows,
       count(*) FILTER(WHERE sale_code IS NULL) sale_blank_rows,
       count(*) FILTER(WHERE sale_code IS NOT NULL) sale_marked_rows,
       count(*) FILTER(WHERE matched_upc IS NULL) unmatched_upc_rows,
-      sum(price*move/nullif(qty,0)) FILTER(WHERE ok=1 AND move IS NOT NULL AND price>0 AND qty>0) dataset_sales_dollars,
+      sum(price*movement_units/nullif(qty,0)) FILTER(WHERE ok=1 AND movement_units IS NOT NULL AND price>0 AND qty>0) dataset_sales_dollars,
       sum(price*move/nullif(qty,0)*profit/100) FILTER(WHERE ok=1 AND move IS NOT NULL AND price>0 AND qty>0 AND profit IS NOT NULL) dataset_gross_profit_dollars
       FROM joined""")
     inventory=dict(zip([x[0] for x in cur.description],cur.fetchone()))
