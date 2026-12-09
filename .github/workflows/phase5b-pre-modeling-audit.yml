@@ -56,33 +56,48 @@ jobs:
           python -m py_compile scripts/phase5b_pre_modeling_audit.py tests/test_phase5b_pre_modeling_audit.py
           python -m unittest discover -s tests -p 'test_phase5b_pre_modeling_audit.py' -v
           python scripts/phase5b_pre_modeling_audit.py --input data/phase2e/transaction_analytics_contract.parquet --output-dir reports/phase5b
-      - name: Upload derived results to private Neon Object Storage
+      - name: Store compact audit in Neon and large panels in Backblaze B2
         env:
           AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ secrets.AWS_REGION }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
-          python - <<'PY'
-          import os,json,boto3
-          from pathlib import Path
-          from botocore.config import Config
-          root=Path("reports/phase5b")
-          audit=json.loads((root/"phase5b_pre_modeling_audit.json").read_text())
-          if audit["modeling_gate"]["price_elasticity_estimation_approved"] or audit["active_interval_calendar"]["zero_demand_label_approved"]:
-              raise SystemExit("A blocked modelling gate was incorrectly opened")
-          client=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
-              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-              region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
-          for name in audit["outputs"]:
-              path=root/name
-              if not path.is_file(): raise SystemExit("Missing output: "+name)
-              key="profitmath/complete-journey/phase5b/"+name
-              client.upload_file(str(path),"profitmath-ai-backup",key)
-              if client.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]!=path.stat().st_size:
-                  raise RuntimeError("Neon object verification failed: "+name)
-              print("Verified",key)
-          PY
+                    import os,json,boto3
+                    from pathlib import Path
+                    from botocore.config import Config
+                    root=Path("reports/phase5b")
+                    audit=json.loads((root/"phase5b_pre_modeling_audit.json").read_text())
+                    if audit["modeling_gate"]["price_elasticity_estimation_approved"] or audit["active_interval_calendar"]["zero_demand_label_approved"]:
+                        raise SystemExit("A blocked modelling gate was incorrectly opened")
+                    cfg=Config(s3={"addressing_style":"path"})
+                    neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+                        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                        region_name=os.environ["AWS_REGION"],config=cfg)
+                    b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+                        aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+                        region_name=os.environ["B2_REGION"],config=cfg)
+                    for name in audit["outputs"]:
+                        path=root/name
+                        if not path.is_file(): raise SystemExit("Missing output: "+name)
+                        if path.suffix==".json":
+                            key="profitmath/complete-journey/phase5b/"+name
+                            neon.upload_file(str(path),"profitmath-ai-backup",key)
+                            if neon.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]!=path.stat().st_size:
+                                raise RuntimeError("Neon object verification failed: "+name)
+                            print("Verified small Neon object",key)
+                        else:
+                            key="derived/complete-journey/phase5b/"+name
+                            b2.upload_file(str(path),os.environ["B2_BUCKET"],key)
+                            listed=b2.list_objects_v2(Bucket=os.environ["B2_BUCKET"],Prefix=key,MaxKeys=10).get("Contents",[])
+                            if not any(x["Key"]==key and x["Size"]==path.stat().st_size for x in listed):
+                                raise RuntimeError("B2 object verification failed: "+name)
+                            print("Verified large B2 object",key)
       - name: Upload GitHub review artifact
         uses: actions/upload-artifact@v4
         with:
