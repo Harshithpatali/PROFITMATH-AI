@@ -16,6 +16,9 @@ PHASE8_ARTIFACT_URL = (
 )
 PHASE8_RUN_URL = "https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302"
 PHASE4B_RUN_URL = "https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48296003418"
+NEON_BUCKET = "profitmath-ai-backup"
+NEON_PREFIX = "profitmath/complete-journey/phase8/"
+NEON_SECRET_NAMES = ("AWS_ENDPOINT_URL_S3", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION")
 
 
 def load_snapshot(path: Path = SNAPSHOT_PATH) -> dict:
@@ -80,6 +83,79 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
         }
 
 
+
+@st.cache_data(ttl=600, show_spinner=False)
+def read_neon_phase8_objects(
+    endpoint: str,
+    access_key_id: str,
+    secret_access_key: str,
+    region: str,
+) -> dict[str, bytes]:
+    """Read only the eight published aggregate Phase 8 objects from Neon."""
+    import boto3
+    from botocore.config import Config
+
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key,
+        region_name=region,
+        config=Config(
+            s3={"addressing_style": "path"},
+            retries={"max_attempts": 3, "mode": "standard"},
+            connect_timeout=8,
+            read_timeout=20,
+        ),
+    )
+    filenames = (
+        "phase8_summary.json",
+        "phase8_customer_segment_summary.csv",
+        "phase8_product_category_intelligence.csv",
+        "phase8_top_products_by_receipts.csv",
+        "phase8_scenario_policy_comparison.csv",
+        "phase8_decision_stability.csv",
+        "phase8_uplift_sensitivity.csv",
+        "phase8_break_even_uplift.csv",
+    )
+    objects: dict[str, bytes] = {}
+    for filename in filenames:
+        response = client.get_object(Bucket=NEON_BUCKET, Key=NEON_PREFIX + filename)
+        objects[filename] = response["Body"].read()
+    return objects
+
+
+def load_neon_phase8_data(snapshot: dict, config: dict[str, str]) -> dict:
+    """Adapt Neon objects to the validated aggregate loader used by ZIP uploads."""
+    objects = read_neon_phase8_objects(
+        config["AWS_ENDPOINT_URL_S3"],
+        config["AWS_ACCESS_KEY_ID"],
+        config["AWS_SECRET_ACCESS_KEY"],
+        config["AWS_REGION"],
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for filename, content in objects.items():
+            archive.writestr(filename, content)
+    data = load_phase8_artifact(buffer.getvalue(), snapshot["phase4b_holdout_metrics"], snapshot)
+    data["is_uploaded_artifact"] = False
+    data["data_source"] = "Neon Object Storage"
+    return data
+
+
+def read_neon_config() -> tuple[dict[str, str] | None, str | None]:
+    """Read Streamlit's four Neon Object Storage settings without exposing values."""
+    try:
+        config = {name: str(st.secrets[name]).strip() for name in NEON_SECRET_NAMES}
+    except Exception:
+        return None, "Neon Object Storage secrets are not configured in Streamlit Cloud."
+    if any(not value or "REPLACE_ME" in value for value in config.values()):
+        return None, "One or more Neon Object Storage secrets are empty or still contain placeholders."
+    if not config["AWS_ENDPOINT_URL_S3"].startswith("https://"):
+        return None, "AWS_ENDPOINT_URL_S3 must be the HTTPS endpoint from Neon Connect → Storage."
+    return config, None
+
+
 def snapshot_to_dashboard(snapshot: dict) -> dict:
     return {
         "phase4b_holdout_metrics": pd.DataFrame(snapshot["phase4b_holdout_metrics"]),
@@ -135,22 +211,64 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-snapshot = load_snapshot()
-uploaded = st.sidebar.file_uploader(
-    "Refresh with a Phase 8 aggregate artifact",
-    type=["zip"],
-    help="Download the aggregate artifact from the linked GitHub Actions run. The uploaded ZIP must contain the eight Phase 8 aggregate output files.",
+
+st.markdown(
+    """
+    <style>
+    .stApp { background: #f5f7fb; }
+    [data-testid="stSidebar"] { background: #14243b; }
+    [data-testid="stSidebar"] * { color: #e7eef7; }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #c2cede; }
+    .block-container { max-width: 1450px; padding-top: 1.8rem; }
+    h1, h2, h3 { color: #172a43; letter-spacing: -0.025em; }
+    [data-testid="stMetric"] { background: white; border: 1px solid #e4eaf2;
+      padding: 16px 18px; border-radius: 13px; box-shadow: 0 3px 12px rgba(19,43,77,.04); }
+    [data-testid="stMetricLabel"] { color: #66768c; font-weight: 600; }
+    [data-testid="stMetricValue"] { color: #172a43; font-weight: 700; }
+    [data-testid="stDataFrame"] { border: 1px solid #e4eaf2; border-radius: 10px; overflow: hidden; }
+    [data-testid="stTabs"] button { font-weight: 600; }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
-try:
-    if uploaded is not None:
-        data = load_phase8_artifact(uploaded.getvalue(), snapshot["phase4b_holdout_metrics"], snapshot)
-        st.sidebar.success("Loaded uploaded Phase 8 artifact")
-    else:
+
+snapshot = load_snapshot()
+neon_config, neon_config_message = read_neon_config()
+
+st.sidebar.markdown("### Data source")
+if neon_config:
+    selected_source = st.sidebar.radio(
+        "Load published results from",
+        ["Neon Object Storage", "Committed snapshot"],
+        index=0,
+        help="Neon is the default source. The committed snapshot remains available as a fallback.",
+    )
+else:
+    selected_source = "Committed snapshot"
+    st.sidebar.info(neon_config_message or "Showing the committed aggregate snapshot.")
+
+st.sidebar.caption(f"Neon bucket: {NEON_BUCKET}")
+st.sidebar.caption(f"Neon prefix: {NEON_PREFIX}")
+if st.sidebar.button("Refresh published results", use_container_width=True):
+    st.cache_data.clear()
+    st.rerun()
+
+if selected_source == "Neon Object Storage" and neon_config:
+    try:
+        with st.spinner("Loading published aggregate results from Neon Object Storage..."):
+            data = load_neon_phase8_data(snapshot, neon_config)
+        st.sidebar.success("Connected · aggregate results loaded")
+    except Exception as error:  # Fallback keeps the public portfolio dashboard usable.
         data = snapshot_to_dashboard(snapshot)
-        st.sidebar.caption("Showing the committed aggregate research snapshot.")
-except (ValueError, KeyError, json.JSONDecodeError, zipfile.BadZipFile) as error:
-    st.error(f"Could not load the Phase 8 results: {error}")
-    st.stop()
+        st.sidebar.error("Neon storage could not be read. Showing the committed snapshot.")
+        st.sidebar.caption(
+            f"Failure type: {type(error).__name__}. Check the read-only credential, "
+            "endpoint, region, bucket and object prefix."
+        )
+else:
+    data = snapshot_to_dashboard(snapshot)
+    if neon_config:
+        st.sidebar.caption("Using the repository's committed aggregate snapshot.")
 
 segments = data["customer_segments"]
 categories = data["top_categories"]
