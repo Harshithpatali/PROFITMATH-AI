@@ -10,3 +10,4 @@ __pycache__/
 .pytest_cache/
 reports/*.json
 !reports/.gitkeep
+.streamlit/secrets.toml
