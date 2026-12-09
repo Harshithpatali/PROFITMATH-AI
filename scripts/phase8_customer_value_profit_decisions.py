@@ -725,7 +725,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
         "forecast_receipts": "forecast_receipts",
         "forecast_value_segment": "segment",
     }).copy()
-    if private_profiles["segment"].isin(["low", "medium", "high"]).all() is not True:
+    if not bool(private_profiles["segment"].isin(["low", "medium", "high"]).all()):
         raise RuntimeError("Private optimization profiles contain an unexpected customer segment")
     private_profiles.to_csv(
         private_output_dir / "optimization_inputs.csv.gz",
@@ -925,7 +925,13 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
             "household_level_predictions_exported": False,
             "household_level_offer_allocations_exported": False,
             "public_outputs_aggregate_only": True,
-            "private_optimization_profiles": "No household identifiers; stored separately in restricted object storage and never included in public GitHub artifacts.",
+        },
+        "private_storage": {
+            "file": "optimization_inputs.csv.gz",
+            "contains_household_identifiers": False,
+            "contains_individual_forecast_values": True,
+            "included_in_public_github_artifact": False,
+            "purpose": "Allows the password-protected dashboard runtime to rerun an aggregate-only scenario optimizer without exporting customer assignments.",
         },
         "limitations": [
             "Forecast targets eligible SALES_VALUE retailer receipts, not customer-paid spend, gross margin or lifetime customer profit.",
