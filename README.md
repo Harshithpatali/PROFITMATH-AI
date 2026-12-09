@@ -55,7 +55,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It can load a refreshed Phase 8 aggregate GitHub Actions ZIP. It does not display customer IDs or individual predictions, and it is not connected to campaign execution or private raw data. See [dashboard documentation](docs/PHASE8_DASHBOARD.md).
+The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It can load a refreshed Phase 8 aggregate GitHub Actions ZIP. It does not display customer IDs or individual predictions, and it is not connected to campaign execution or private raw data. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
 
 ## Research tracks
 
