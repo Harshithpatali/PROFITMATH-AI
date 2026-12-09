@@ -1,6 +1,6 @@
 # PROFITMATH AI
 
-**Retail customer intelligence, product economics, and constrained profit decision science.**
+**Retail sales forecasting, customer insights and promotion decision support.**
 
 PROFITMATH AI is a research-led data science project built around a practical question: **how can a retailer understand future customer behaviour, identify valuable products and allocate limited marketing resources toward higher expected contribution?**
 
@@ -55,7 +55,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It reads published aggregate outputs from Neon Object Storage (bucket `profitmath-ai-backup`, prefix `profitmath/complete-journey/phase8/`) and falls back to the committed snapshot when storage is unavailable. It does not query household-level PostgreSQL tables, display customer IDs or individual predictions, or connect to campaign execution. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
+The dashboard is organised around plain-English stakeholder questions: where forecast sales are expected to come from, which merchandise categories recorded the highest sales, and whether a promotion could be worth its cost under the current assumptions. It explains the customer-group chart, forecast errors, product rankings, scenario comparisons, sensitivity and break-even results without requiring the reader to know statistical modelling terminology. It reads published aggregate outputs from Neon Object Storage (bucket `profitmath-ai-backup`, prefix `profitmath/complete-journey/phase8/`) and falls back to the committed snapshot when storage is unavailable. It does not query household-level PostgreSQL tables, display customer IDs or individual predictions, or connect to campaign execution. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
 
 ## Research tracks
 
