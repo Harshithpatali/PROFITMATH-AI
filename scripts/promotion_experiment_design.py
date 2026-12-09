@@ -67,7 +67,7 @@ def experiment_protocol() -> dict:
             {"arm": "Treatment_15", "offer": "15% discount"},
         ],
         "primary_estimand": "Intention-to-treat difference in net contribution per randomized household over a pre-specified calendar follow-up period.",
-        "primary_analysis": "Compare every treatment arm with control using assigned treatment, not coupon redemption; pre-specify multiplicity adjustment for the three treatment-control comparisons.",
+        "primary_analysis": "Intention-to-treat (ITT): compare every treatment arm with control using assigned treatment, not coupon redemption; pre-specify multiplicity adjustment for the three treatment-control comparisons.",
         "required_pre_period_inputs": [
             "Baseline per-household primary-outcome standard deviation",
             "Business-selected minimum detectable effect in the same outcome units",
