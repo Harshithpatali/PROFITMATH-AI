@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/phase5a-price-panel.yml'
       - 'scripts/phase5a_price_panel.py'
+      - 'scripts/phase5a_load_neon.py'
       - 'tests/test_phase5a_price_panel.py'
       - 'docs/PHASE5A_PRICE_PANEL.md'
 
