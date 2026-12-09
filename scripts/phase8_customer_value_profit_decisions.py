@@ -106,6 +106,154 @@ def make_value_segments(profiles: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
+
+def forecast_category_sales(
+    daily: pd.DataFrame, day_values: list[int], horizon: int
+) -> tuple[pd.DataFrame, dict]:
+    """Select and apply a category-level daily receipt baseline using development-only folds."""
+    required = {"day_index", "department", "commodity", "retailer_receipts"}
+    if required - set(daily.columns):
+        raise ValueError("Category daily data missing: " + ", ".join(sorted(required - set(daily.columns))))
+    if len(day_values) < 100 or horizon <= 0:
+        raise ValueError("Insufficient development DAY values or invalid forecast horizon")
+
+    keys = (
+        daily[["department", "commodity"]]
+        .drop_duplicates()
+        .sort_values(["department", "commodity"])
+        .itertuples(index=False, name=None)
+    )
+    category_keys = list(keys)
+    positions = {int(day): index for index, day in enumerate(day_values)}
+    series_by_key: dict[tuple[str, str], np.ndarray] = {
+        key: np.zeros(len(day_values), dtype=float) for key in category_keys
+    }
+    for row in daily.itertuples(index=False):
+        key = (str(row.department), str(row.commodity))
+        position = positions.get(int(row.day_index))
+        if position is not None:
+            value = float(row.retailer_receipts)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError("Category receipts must be finite and nonnegative")
+            series_by_key[key][position] += value
+
+    def make_prediction(history: np.ndarray, steps: int, method: str) -> np.ndarray:
+        if history.size == 0 or steps <= 0:
+            raise ValueError("A category forecast needs history and a positive horizon")
+        if method == "trailing_28_mean":
+            return np.full(steps, float(np.mean(history[-28:])), dtype=float)
+        if method == "seasonal_naive_7":
+            pattern = history[-min(7, len(history)):]
+            return np.resize(pattern, steps).astype(float)
+        raise ValueError("Unknown category forecast method: " + method)
+
+    methods = ("trailing_28_mean", "seasonal_naive_7")
+    n_days = len(day_values)
+    folds = []
+    for train_share in (0.55, 0.65, 0.75):
+        train_end = max(28, min(n_days - 2, int(math.floor(n_days * train_share)) - 1))
+        validation_end = min(n_days - 1, int(math.floor(n_days * (train_share + 0.10))) - 1)
+        if validation_end <= train_end:
+            continue
+        folds.append((train_end, validation_end))
+    if len(folds) < 2:
+        raise RuntimeError("Not enough development-only category forecast validation folds")
+
+    method_errors = {method: {"absolute_error": 0.0, "actual_total": 0.0} for method in methods}
+    category_errors: dict[tuple[str, str], dict[str, float]] = {
+        key: {"absolute_error": 0.0, "actual_total": 0.0} for key in category_keys
+    }
+    fold_rows = []
+    for fold_number, (train_end, validation_end) in enumerate(folds, start=1):
+        horizon_steps = validation_end - train_end
+        fold_totals = {method: {"absolute_error": 0.0, "actual_total": 0.0} for method in methods}
+        for key, values in series_by_key.items():
+            history = values[:train_end + 1]
+            actual = values[train_end + 1:validation_end + 1]
+            for method in methods:
+                predicted = make_prediction(history, len(actual), method)
+                absolute_error = float(np.abs(predicted - actual).sum())
+                actual_total = float(actual.sum())
+                fold_totals[method]["absolute_error"] += absolute_error
+                fold_totals[method]["actual_total"] += actual_total
+                method_errors[method]["absolute_error"] += absolute_error
+                method_errors[method]["actual_total"] += actual_total
+                if method == methods[0]:
+                    category_errors[key]["absolute_error"] += absolute_error
+                    category_errors[key]["actual_total"] += actual_total
+        for method in methods:
+            absolute_error = fold_totals[method]["absolute_error"]
+            actual_total = fold_totals[method]["actual_total"]
+            fold_rows.append({
+                "fold": fold_number,
+                "training_end_DAY": int(day_values[train_end]),
+                "validation_end_DAY": int(day_values[validation_end]),
+                "forecast_units": int(horizon_steps),
+                "method": method,
+                "absolute_error": absolute_error,
+                "actual_total": actual_total,
+                "wape_pct": absolute_error / actual_total * 100 if actual_total > 0 else None,
+            })
+
+    overall = []
+    for method in methods:
+        values = method_errors[method]
+        overall.append({
+            "method": method,
+            "absolute_error": values["absolute_error"],
+            "actual_total": values["actual_total"],
+            "pooled_wape_pct": (
+                values["absolute_error"] / values["actual_total"] * 100
+                if values["actual_total"] > 0 else None
+            ),
+        })
+    valid = [row for row in overall if row["pooled_wape_pct"] is not None]
+    if not valid:
+        raise RuntimeError("Category forecast validation has no positive observed receipts")
+    selected_method = min(valid, key=lambda row: row["pooled_wape_pct"])["method"]
+
+    output_rows = []
+    for (department, commodity), values in series_by_key.items():
+        forecast = make_prediction(values, horizon, selected_method)
+        errors = category_errors[(department, commodity)]
+        output_rows.append({
+            "department": department,
+            "commodity": commodity,
+            "observed_receipts_development": float(values.sum()),
+            "historical_daily_mean_last_28": float(np.mean(values[-28:])),
+            "forecast_horizon_day_index_units": int(horizon),
+            "forecast_method": selected_method,
+            "forecast_retailer_receipts": float(forecast.sum()),
+            "validation_absolute_error": float(errors["absolute_error"]),
+            "validation_actual_receipts": float(errors["actual_total"]),
+            "validation_wape_pct": (
+                float(errors["absolute_error"] / errors["actual_total"] * 100)
+                if errors["actual_total"] > 0 else None
+            ),
+        })
+    frame = pd.DataFrame(output_rows).sort_values(
+        "forecast_retailer_receipts", ascending=False
+    ).reset_index(drop=True)
+    summary = {
+        "target": "eligible classified-merchandise retailer receipts by department and commodity",
+        "training_cutoff_day_inclusive": int(day_values[-1]),
+        "forecast_horizon_day_index_units": int(horizon),
+        "validation_design": "Three expanding-window folds contained entirely within the Phase 4B development interval; final sealed holdout not accessed.",
+        "validation_folds": fold_rows,
+        "candidate_summary": overall,
+        "selected_method": selected_method,
+        "category_count": int(len(frame)),
+        "limitations": [
+            "This is a category-level sales baseline, not an individual-product/UPC forecast.",
+            "DAY values are sequential source indices, not asserted calendar dates.",
+            "The seasonal-naive candidate assumes a repeating seven-index pattern; it is retained only if rolling validation supports it.",
+            "Forecasts are retailer receipts, not product units, margin or profit.",
+            "The selected global baseline is evaluated only on development-period folds; no new sealed holdout is available for this extension.",
+        ],
+    }
+    return frame, summary
+
+
 def validate_assumptions(config: dict) -> None:
     depths = config.get("offer_depths")
     if not isinstance(depths, list) or not depths:
@@ -396,6 +544,29 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     if required - columns:
         raise ValueError("Phase 2E schema missing: " + ", ".join(sorted(required - columns)))
 
+    development_day_values = [
+        int(row[0]) for row in connection.execute(f"""
+            SELECT DISTINCT try_cast(DAY AS BIGINT)
+            FROM tx
+            WHERE try_cast(DAY AS BIGINT) IS NOT NULL
+              AND try_cast(DAY AS BIGINT) <= {train_end_day}
+            ORDER BY 1
+        """).fetchall()
+    ]
+    category_daily = connection.execute(f"""
+        SELECT try_cast(DAY AS BIGINT) AS day_index,
+               coalesce(nullif(trim(DEPARTMENT), ''), 'Unknown department') AS department,
+               coalesce(nullif(trim(COMMODITY_DESC), ''), 'Unknown commodity') AS commodity,
+               sum(try_cast(SALES_VALUE AS DOUBLE)) AS retailer_receipts
+        FROM tx
+        WHERE customer_receipt_value_eligible = true
+          AND product_analytical_class = 'classified_merchandise'
+          AND nullif(trim(household_key), '') IS NOT NULL
+          AND try_cast(DAY AS BIGINT) <= {train_end_day}
+        GROUP BY 1, 2, 3
+        ORDER BY 2, 3, 1
+    """).fetchdf()
+
     # The only transaction predicate used below is DAY <= the frozen 85% cutoff.
     # No final-holdout transaction or customer-level outcome is queried.
     events = connection.execute(f"""
@@ -428,6 +599,13 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     """).fetchdf()
     category["receipt_share"] = category["retailer_receipts"] / category["retailer_receipts"].sum()
     category.to_csv(output_dir / "phase8_product_category_intelligence.csv", index=False)
+
+    product_category_forecast, product_forecast_summary = forecast_category_sales(
+        category_daily, development_day_values, horizon
+    )
+    product_category_forecast.to_csv(
+        output_dir / "phase8_product_category_forecast.csv", index=False
+    )
 
     products = connection.execute(f"""
         SELECT PRODUCT_ID,
@@ -537,6 +715,22 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
         / max(float(customers["forecast_receipts"].sum()), 1e-12)
     )
     customer_summary.to_csv(output_dir / "phase8_customer_segment_summary.csv", index=False)
+
+    private_output_dir = output_dir.parent / "phase8_private"
+    private_output_dir.mkdir(parents=True, exist_ok=True)
+    private_profiles = customers.loc[
+        customers["forecast_receipts"] > 0,
+        ["forecast_receipts", "forecast_value_segment", "rfm_priority_score"],
+    ].rename(columns={
+        "forecast_receipts": "forecast_receipts",
+        "forecast_value_segment": "segment",
+    }).copy()
+    if private_profiles["segment"].isin(["low", "medium", "high"]).all() is not True:
+        raise RuntimeError("Private optimization profiles contain an unexpected customer segment")
+    private_profiles.to_csv(
+        private_output_dir / "optimization_inputs.csv.gz",
+        index=False, compression="gzip",
+    )
 
     eligible = customers.loc[customers["forecast_receipts"] > 0].copy().reset_index(drop=True)
     if eligible.empty:
@@ -696,6 +890,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
             "value_segment_definitions": "Terciles of forecast retailer receipts among positive-forecast households; zero-forecast history-only households form a separate group.",
             "customer_affinity": "Highest observed department receipts in the 604-day development window; descriptive, not a preference causal estimate.",
         },
+        "product_forecasting": product_forecast_summary,
         "product_intelligence": {
             "category_rows": int(len(category)),
             "product_rows": int(len(products)),
@@ -730,6 +925,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
             "household_level_predictions_exported": False,
             "household_level_offer_allocations_exported": False,
             "public_outputs_aggregate_only": True,
+            "private_optimization_profiles": "No household identifiers; stored separately in restricted object storage and never included in public GitHub artifacts.",
         },
         "limitations": [
             "Forecast targets eligible SALES_VALUE retailer receipts, not customer-paid spend, gross margin or lifetime customer profit.",
