@@ -152,11 +152,15 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
         .reset_index()
     )
     week_counts = valid.groupby("zone", observed=True)["week"].nunique().to_dict()
+    active_store_weeks = store_week.loc[store_week["category_units"].gt(0)]
     store_activity = (
-        store_week.groupby(["zone", "store"], observed=True)
+        active_store_weeks.groupby(["zone", "store"], observed=True)
         .agg(active_weeks=("week", "nunique"))
         .reset_index()
     )
+    all_store_zones = valid[["zone", "store"]].drop_duplicates()
+    store_activity = all_store_zones.merge(store_activity, on=["zone", "store"], how="left")
+    store_activity["active_weeks"] = store_activity["active_weeks"].fillna(0).astype(int)
     store_activity["zone_weeks"] = store_activity["zone"].map(week_counts).astype(int)
     store_activity["inactive_share"] = 1.0 - store_activity["active_weeks"] / store_activity["zone_weeks"]
     store_activity["paper_activity_eligible"] = store_activity["inactive_share"].le(0.15)
