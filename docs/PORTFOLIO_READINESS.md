@@ -8,11 +8,11 @@ This document distinguishes completed repository capabilities from research obje
 |---|---|---|
 | Source integrity | Source identity, acquisition date, byte size, SHA-256, schema and license/use review | Implemented for current acquisition workflows; maintain manifests |
 | Analytical contract | Documented row eligibility, key/grain checks and leakage-safe time boundaries | Implemented |
-| Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | One validation window; more evaluation required |
-| Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Initial validation implemented; not production validated |
+| Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | Phase 4B adds four rolling-origin purchase-day validation folds through 85% of ordered DAY indices; final 15% remains sealed |
+| Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Phase 4B evaluates retailer receipts over four expanding windows; historical rate × customer mean is the cross-fold winner; final holdout remains sealed |
 | Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
 | Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; Phase 6A–6D source and descriptive timing diagnostics complete, but assignment and exact experiment dates remain unverified |
-| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Not implemented |
+| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Phase 7 scenario-based MILP built with benchmark policies and explicit assumptions; not causal ROI or actual profit |
 | Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Not implemented |
 
 ## Required work
@@ -33,6 +33,8 @@ For monetary forecasts, test Gamma-Gamma assumptions and fit stability at each d
 
 ### 3. Gate the Dominick's experiment replication
 
+Phase 6E documents the public Study 1 design: category-specific randomization at the store level across 86 stores, Control/Hi-Lo/EDLP conditions, a 26-week pre-test baseline and tests lasting at least 16 weeks. The public documents reviewed do not provide the original per-store cereal allocation roster or exact cereal-RTE start/end weeks. These gates remain closed.
+
 Phase 6D scans 26-week pre/16-week post relative-price windows as descriptive candidates, enforcing 80% observed-week coverage in both windows. Candidate weeks are not treated as experiment dates. The store-week index is composition-sensitive and the SALE-blank subset is not a verified no-promotion sample.
 
 Before estimation, archive authoritative documentation and establish:
@@ -47,7 +49,11 @@ Before estimation, archive authoritative documentation and establish:
 
 Then assess pre-treatment balance and attrition/missing-price patterns. Estimate intention-to-treat effects when assignment can be verified. Use inference at the randomization unit (for example, store-level randomization requires store-level or design-consistent inference). Report confidence intervals, randomization inference where feasible, and sensitivity to reconstruction choices. Do not infer assignment from outcomes alone and then call the result randomized.
 
-### 4. Build a transparent profit simulator before an optimizer
+### 4. Scenario-based profit allocation
+
+Phase 7 supplies a transparent MILP scenario allocator with no-action, uniform-offer, high-value heuristic and optimized policies. All response-uplift and cost values are explicit illustrative assumptions; the output is not causal uplift or verified actual profit. Replace the assumptions with retailer-approved finance inputs and experimentally supported response estimates before operational use.
+
+### 5. Build a transparent profit simulator before an optimizer
 
 Keep observed measures separate from scenario inputs. Require explicit units and time basis for COGS, fulfilment, payment, service, returns, discount funding and campaign cost. Show low/base/high assumptions and sensitivity.
 
@@ -59,7 +65,7 @@ Compare at least:
 
 Respect budget, eligibility, contact-frequency and operational constraints. Report expected incremental contribution, spend, uncertainty and decision regret. If customer response is not causally identified, label outputs as scenarios, not causal ROI.
 
-### 5. Release a stakeholder interface only after validation
+### 6. Release a stakeholder interface only after validation
 
 The interface should show data provenance, model version, validation window, baseline comparisons, uncertainty, scenario assumptions and limitations. Provide downloadable aggregate results and a reproducible run identifier. Do not expose private raw data or secrets.
 

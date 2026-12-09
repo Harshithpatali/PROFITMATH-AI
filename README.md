@@ -16,7 +16,7 @@ The repository combines customer purchase modelling, data-quality engineering, p
 | Monetary customer value | Gamma-Gamma assumption screening and expected retailer-receipt forecasts | Implemented; rolling-origin validation outstanding |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
 | Dominick's experimental pricing | Official source acquisition, mixture-feasibility diagnostics and descriptive price-history change-window scan | Source/price-history diagnostics implemented; original assignment and exact experiment dates unverified |
-| Incremental contribution-profit optimization | No completed validated optimizer yet | Planned |
+| Incremental contribution-profit optimization | Scenario-based MILP allocation with no-action, uniform and high-value heuristic benchmarks | Implemented as an assumption-driven simulator; response uplift and costs are not empirically identified |
 | Stakeholder dashboard | No completed dashboard in this repository | Planned |
 
 ## Research tracks
@@ -87,12 +87,15 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Research specification](docs/RESEARCH_SPEC.md)
 - [EDA protocol](docs/EDA_PLAN.md)
 - [Phase 4 — monetary customer value](docs/PHASE4_MONETARY_VALUE.md)
+- [Phase 4B — rolling-origin validation](docs/PHASE4B_ROLLING_ORIGIN_VALIDATION.md)
 - [Phase 5D — price-response feasibility](docs/PHASE5D_PRICE_RESPONSE_FEASIBILITY.md)
 - [Phase 5E — transaction-level price identification](docs/PHASE5E_TRANSACTION_PRICE_IDENTIFICATION.md)
 - [Phase 6A — Dominick's experiment feasibility](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md)
 - [Phase 6B — Dominick's source audit](docs/PHASE6B_DOMINICKS_SOURCE_AUDIT.md)
 - [Phase 6C — mixture feasibility](docs/PHASE6C_DOMINICKS_MIXTURE_FEASIBILITY.md)
 - [Phase 6D — price-history change windows](docs/PHASE6D_DOMINICKS_PRICE_HISTORY.md)
+- [Phase 6E — public Study 1 evidence audit](docs/PHASE6E_DOMINICKS_STUDY1_EVIDENCE.md)
+- [Phase 7 — scenario-based profit allocation](docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
 
 ## Next completion gates

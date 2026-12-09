@@ -1,0 +1,39 @@
+{
+  "assumption_notice": "Illustrative planning assumptions only. These values are not fitted from the Dunnhumby data, not observed retailer costs, and not causal treatment effects. Replace them with retailer-approved finance inputs and experimentally supported response estimates before operational use.",
+  "offer_depths": [0.05, 0.10, 0.15],
+  "benchmark_offer_depth": 0.05,
+  "budget_share_of_forecast_receipts": 0.03,
+  "maximum_contact_share": 0.20,
+  "optimizer_time_limit_seconds": 30,
+  "base_uplift_by_segment_and_depth": {
+    "low": [0.01, 0.025, 0.035],
+    "medium": [0.02, 0.04, 0.06],
+    "high": [0.025, 0.05, 0.075]
+  },
+  "scenarios": {
+    "conservative": {
+      "uplift_multiplier": 0.5,
+      "gross_margin_rate": 0.25,
+      "incremental_variable_cost_rate": 0.10,
+      "existing_sales_redemption_share": 0.20,
+      "retailer_discount_funding_share": 1.0,
+      "campaign_cost_per_contact": 0.25
+    },
+    "base": {
+      "uplift_multiplier": 1.0,
+      "gross_margin_rate": 0.30,
+      "incremental_variable_cost_rate": 0.08,
+      "existing_sales_redemption_share": 0.30,
+      "retailer_discount_funding_share": 1.0,
+      "campaign_cost_per_contact": 0.15
+    },
+    "optimistic": {
+      "uplift_multiplier": 1.5,
+      "gross_margin_rate": 0.35,
+      "incremental_variable_cost_rate": 0.06,
+      "existing_sales_redemption_share": 0.40,
+      "retailer_discount_funding_share": 1.0,
+      "campaign_cost_per_contact": 0.10
+    }
+  }
+}

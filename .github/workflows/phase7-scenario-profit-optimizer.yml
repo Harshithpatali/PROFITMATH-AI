@@ -1,0 +1,131 @@
+name: Phase 7 — Scenario-based Contribution Profit Allocation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase7-scenario-profit-optimizer.yml'
+      - 'scripts/phase7_scenario_profit_optimizer.py'
+      - 'tests/test_phase7_scenario_profit_optimizer.py'
+      - 'data/reference/profit_scenario_assumptions.json'
+      - 'docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: profitmath-phase7-scenario-profit
+  cancel-in-progress: false
+
+jobs:
+  scenario-optimizer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install modelling and storage dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'numpy==1.26.4' 'pandas==2.2.3' 'scipy==1.14.1' 'duckdb==1.2.2' boto3
+      - name: Download verified Phase 2E analytical contract artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: profitmath-phase2e-analytical-contract
+          repository: Harshithpatali/PROFITMATH-AI
+          run-id: 48140374658
+          github-token: ${{ github.token }}
+          path: data/phase2e
+      - name: Verify analytical contract artifact
+        run: |
+          test -s data/phase2e/transaction_analytics_contract.parquet
+          test -s data/phase2e/phase2e_analytical_contract.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import duckdb
+          parquet=Path("data/phase2e/transaction_analytics_contract.parquet")
+          manifest=json.loads(Path("data/phase2e/phase2e_analytical_contract.json").read_text())
+          connection=duckdb.connect()
+          count=connection.execute("SELECT count(*) FROM read_parquet(?)",[str(parquet)]).fetchone()[0]
+          connection.close()
+          if count != manifest["transaction_contract"]["total_transaction_rows"]:
+              raise SystemExit("Phase 2E artifact row count does not match manifest")
+          print("Verified Phase 2E row count:",count)
+          PY
+      - name: Compile and test scenario optimizer
+        run: |
+          python -m py_compile scripts/phase7_scenario_profit_optimizer.py tests/test_phase7_scenario_profit_optimizer.py
+          python -m unittest discover -s tests -p 'test_phase7_scenario_profit_optimizer.py' -v
+      - name: Run conservative, base and optimistic scenario allocations
+        run: |
+          python scripts/phase7_scenario_profit_optimizer.py \
+            --input data/phase2e/transaction_analytics_contract.parquet \
+            --assumptions data/reference/profit_scenario_assumptions.json \
+            --output-dir reports/phase7
+          test -s reports/phase7/phase7_scenario_profit_summary.json
+          test -s reports/phase7/phase7_policy_comparison.csv
+      - name: Validate aggregate-only output and decision constraints
+        run: |
+          python - <<'PY'
+          import csv,json,math
+          from pathlib import Path
+          report=json.loads(Path("reports/phase7/phase7_scenario_profit_summary.json").read_text())
+          if report["source"]["final_holdout_customer_rows_materialized"] is not False:
+              raise SystemExit("Final holdout must remain sealed")
+          if report["scenario_method"]["assumptions_are_observed_or_estimated"] is not False:
+              raise SystemExit("Scenario assumptions must remain explicitly unobserved")
+          for row in report["policy_comparison"]:
+              if row["contacts"] > row["contact_cap"]:
+                  raise SystemExit("Contact cap exceeded")
+              if row["promo_spend"] > row["promo_budget_cap"] + 1e-6:
+                  raise SystemExit("Promo budget exceeded")
+              if not math.isfinite(row["expected_incremental_contribution_scenario"]):
+                  raise SystemExit("Non-finite scenario contribution")
+          with Path("reports/phase7/phase7_policy_comparison.csv").open(newline="") as stream:
+              fields=next(csv.reader(stream))
+          if any("household_key" in name.lower() for name in fields):
+              raise SystemExit("Customer-level identifiers must not be published")
+          print("Phase 7 scenario constraints and aggregate-only checks passed")
+          PY
+      - name: Upload aggregate results to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          client=boto3.client(
+              "s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name=os.environ["AWS_REGION"],
+              config=Config(s3={"addressing_style":"path"}),
+          )
+          files=sorted(Path("reports/phase7").glob("*"))
+          if len(files)!=2:
+              raise SystemExit(f"Expected 2 aggregate Phase 7 outputs, found {len(files)}")
+          for path in files:
+              key="profitmath/complete-journey/phase7/"+path.name
+              client.upload_file(str(path),"profitmath-ai-backup",key)
+              head=client.head_object(Bucket="profitmath-ai-backup",Key=key)
+              if head["ContentLength"]!=path.stat().st_size:
+                  raise RuntimeError("Neon object size mismatch: "+key)
+              print("Verified Neon object",key,head["ContentLength"])
+          PY
+      - name: Upload aggregate review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase7-scenario-profit-optimizer
+          path: reports/phase7/*
+          if-no-files-found: error
+          retention-days: 90
