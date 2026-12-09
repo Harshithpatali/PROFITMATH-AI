@@ -314,7 +314,8 @@ def run(
             "stores": len(series),
             "windows_use_observed_weeks_only": True,
             "missing_weeks_imputed": False,
-            "raw_source_data_downloaded_or_redistributed": False,
+            "raw_source_files_downloaded_for_reproducible_regeneration": True,
+            "raw_source_files_attached_to_phase6d_artifact": False,
         },
         "scan_design": {
             "pre_window_weeks": pre_window,

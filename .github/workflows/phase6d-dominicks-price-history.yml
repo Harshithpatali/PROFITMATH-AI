@@ -32,46 +32,25 @@ jobs:
       - name: Install analysis and storage dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install 'boto3==1.44.21'
-      - name: Download verified Phase 6A derived inputs from private Backblaze B2
-        env:
-          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          pip install 'duckdb==1.2.2' 'boto3==1.44.21'
+      - name: Acquire official cereal files and regenerate Phase 6A derived inputs
         run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          import boto3
-          from botocore.config import Config
-
-          required = ["B2_KEY_ID", "B2_APPLICATION_KEY", "B2_BUCKET"]
-          missing = [key for key in required if not os.environ.get(key)]
-          if missing:
-              raise SystemExit("Missing Backblaze B2 secrets: " + ", ".join(missing))
-          client = boto3.client(
-              "s3",
-              endpoint_url="https://s3.us-east-005.backblazeb2.com",
-              aws_access_key_id=os.environ["B2_KEY_ID"],
-              aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-              region_name="us-east-005",
-              config=Config(s3={"addressing_style": "path"}),
-          )
-          bucket = os.environ["B2_BUCKET"]
-          targets = {
-              "derived/dominicks/phase6a/cereal/phase6a_cereal_store_week_price_index.csv":
-                  Path("data/phase6d/phase6a_cereal_store_week_price_index.csv"),
-              "derived/dominicks/phase6a/cereal/phase6a_cereal_week_decode.csv":
-                  Path("data/phase6d/phase6a_cereal_week_decode.csv"),
-          }
-          for key, target in targets.items():
-              target.parent.mkdir(parents=True, exist_ok=True)
-              metadata = client.head_object(Bucket=bucket, Key=key)
-              client.download_file(bucket, key, str(target))
-              if target.stat().st_size != metadata["ContentLength"]:
-                  raise RuntimeError("Downloaded B2 object size mismatch: " + key)
-              print("Verified Phase 6A input", key, target.stat().st_size)
-          PY
+          mkdir -p data/phase6a reports/phase6a
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            'https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wcer.zip' \
+            --output data/phase6a/wcer.zip
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --max-time 600 \
+            'https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upccer.csv' \
+            --output data/phase6a/upccer.csv
+          test -s data/phase6a/wcer.zip
+          test -s data/phase6a/upccer.csv
+          python -m py_compile scripts/phase6a_dominicks_cereal_audit.py tests/test_phase6a_dominicks_cereal_audit.py
+          python -m unittest discover -s tests -p 'test_phase6a_dominicks_cereal_audit.py' -v
+          python scripts/phase6a_dominicks_cereal_audit.py \
+            --movement-zip data/phase6a/wcer.zip \
+            --upc-csv data/phase6a/upccer.csv \
+            --output-dir reports/phase6a \
+            --memory-limit 4GB --threads 2
       - name: Compile and test price-history diagnostics
         run: |
           python -m py_compile scripts/phase6d_dominicks_price_history.py tests/test_phase6d_dominicks_price_history.py
@@ -79,8 +58,8 @@ jobs:
       - name: Execute descriptive change-window scan
         run: |
           python scripts/phase6d_dominicks_price_history.py \
-            --store-week-index data/phase6d/phase6a_cereal_store_week_price_index.csv \
-            --week-decode data/phase6d/phase6a_cereal_week_decode.csv \
+            --store-week-index reports/phase6a/phase6a_cereal_store_week_price_index.csv \
+            --week-decode reports/phase6a/phase6a_cereal_week_decode.csv \
             --store-zones data/reference/dominicks_store_zones.csv \
             --output-dir reports/phase6d
       - name: Upload derived diagnostics to private Backblaze B2
