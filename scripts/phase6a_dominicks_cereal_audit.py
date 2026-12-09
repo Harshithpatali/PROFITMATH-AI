@@ -56,7 +56,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       nullif(trim(cast({col(mc,'sale')} AS VARCHAR)),'') sale_code,
       try_cast({col(mc,'ok')} AS INTEGER) ok
       FROM mv_raw""")
-    con.execute(f"CREATE TABLE products AS SELECT try_cast({col(uc,'upc')} AS BIGINT) upc{extra_sql} FROM upc_raw")
+    con.execute(f"CREATE TABLE products AS SELECT try_cast({col(uc,'upc')} AS BIGINT) upc{extra_sql} FROM upc_raw u")
     duplicates=con.execute("SELECT count(*) FROM (SELECT upc FROM products GROUP BY upc HAVING count(*)>1)").fetchone()[0]
     if duplicates: raise ValueError(f"UPC key is not unique: {duplicates} duplicate keys")
     con.execute("CREATE TABLE joined AS SELECT m.*,p.upc AS matched_upc,p.* EXCLUDE(upc) FROM movement m LEFT JOIN products p USING(upc)")
@@ -71,7 +71,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       count(*) FILTER(WHERE sale_code IS NOT NULL) sale_marked_rows,
       count(*) FILTER(WHERE matched_upc IS NULL) unmatched_upc_rows,
       sum(price*movement_units/nullif(qty,0)) FILTER(WHERE ok=1 AND movement_units IS NOT NULL AND price>0 AND qty>0) dataset_sales_dollars,
-      sum(price*move/nullif(qty,0)*profit/100) FILTER(WHERE ok=1 AND move IS NOT NULL AND price>0 AND qty>0 AND profit IS NOT NULL) dataset_gross_profit_dollars
+      sum(price*movement_units/nullif(qty,0)*profit/100) FILTER(WHERE ok=1 AND movement_units IS NOT NULL AND price>0 AND qty>0 AND profit IS NOT NULL) dataset_gross_profit_dollars
       FROM joined""")
     inventory=dict(zip([x[0] for x in cur.description],cur.fetchone()))
     if inventory["first_week"]!=1 or inventory["last_week"]!=399:
