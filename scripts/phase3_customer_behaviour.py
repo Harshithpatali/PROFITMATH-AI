@@ -102,12 +102,40 @@ def main():
       GROUP BY household_key
     """).fetchdf()
     md=dev[["frequency","recency","T"]].copy()
-    md=md[(md["T"]>0)&(md.frequency>=0)&(md.recency>=0)]
+    # lifetimes 0.11.3 expects finite numeric vectors. Explicitly coerce and
+    # use integer frequency; do not let pandas extension/object dtypes reach autograd.
+    for col in ["frequency","recency","T"]:
+      md[col]=pd.to_numeric(md[col],errors="coerce")
     md=md.replace([np.inf,-np.inf],np.nan).dropna()
-    md=md[md.recency<=md.T]
-    if len(md)<100: raise SystemExit("Too few development customers for BG/NBD")
-    fit=BetaGeoFitter(penalizer_coef=0.01)
-    fit.fit(md.frequency,md.recency,md["T"],verbose=False)
+    md=md[(md["T"]>0)&(md["frequency"]>=0)&(md["recency"]>=0)&(md["recency"]<=md["T"])]
+    md=md[(md["frequency"]==np.floor(md["frequency"])) &
+          (md["recency"]==np.floor(md["recency"])) &
+          (md["T"]==np.floor(md["T"]))]
+    md["frequency"]=md["frequency"].astype("int64")
+    md["recency"]=md["recency"].astype("int64")
+    md["T"]=md["T"].astype("int64")
+    if len(md)<100: raise SystemExit(f"Too few valid development customers for BG/NBD: {len(md)}")
+    if not np.isfinite(md[["frequency","recency","T"]].to_numpy(dtype=float)).all():
+      raise SystemExit("Non-finite BG/NBD input remains after validation")
+    fit=None; fit_errors=[]
+    for penalty in [0.01,0.1,1.0]:
+      candidate=BetaGeoFitter(penalizer_coef=penalty)
+      try:
+        candidate.fit(md["frequency"].to_numpy(dtype=np.int64),
+                      md["recency"].to_numpy(dtype=np.float64),
+                      md["T"].to_numpy(dtype=np.float64),verbose=False)
+        if np.isfinite(candidate.params_.to_numpy(dtype=float)).all() and (candidate.params_>0).all():
+          fit=candidate
+          break
+        fit_errors.append(f"penalizer={penalty}: non-finite/non-positive parameters")
+      except Exception as exc:
+        fit_errors.append(f"penalizer={penalty}: {type(exc).__name__}: {exc}")
+    if fit is None:
+      raise SystemExit("BG/NBD failed for all penalizers. "
+        f"rows={len(md)}, repeat_customers={(md.frequency>0).sum()}, "
+        f"frequency_range=({md.frequency.min()},{md.frequency.max()}), "
+        f"recency_range=({md.recency.min()},{md.recency.max()}), "
+        f"T_range=({md['T'].min()},{md['T'].max()}); "+" | ".join(fit_errors))
     params={k:float(v) for k,v in fit.params_.items()}
     if not all(np.isfinite(list(params.values()))) or any(v<=0 for v in params.values()):
       raise SystemExit("BG/NBD returned invalid parameters")
@@ -148,7 +176,7 @@ def main():
       "purchase_event_definition":"one household purchase day with positive retailer SALES_VALUE; multiple baskets/items that day count once",
       "development_descriptives":desc,
       "cohort_definition":"28-day bins from earliest development DAY index; not calendar months",
-      "bg_nbd":{"fit_customers":int(len(md)),"penalizer_coef":0.01,"parameters":params,
+      "bg_nbd":{"fit_customers":int(len(md)),"penalizer_coef":float(fit.penalizer_coef),"parameters":params,
         "validation_days":int(val_days),"validation_metrics":mm,
         "mae_difference_bg_nbd_minus_historical_rate_bootstrap_95ci":ci,
         "beats_historical_rate_on_validation_mae":bool(mm["bg_nbd"]["mae"]<mm["historical_rate"]["mae"]),
