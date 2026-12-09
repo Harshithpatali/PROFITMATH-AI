@@ -67,3 +67,14 @@ See [the full final holdout report](PHASE4B_FINAL_HOLDOUT_EVALUATION.md) and [th
 - Sequential DAY indices are not calendar dates.
 - Four rolling folds and one final holdout are evidence for forecast performance, not lifetime value or profit.
 - The final holdout has been consumed; any future model development must use newly acquired data or a separately governed future period, not re-open this holdout.
+
+## Calibration and forecast uncertainty diagnostics
+
+The rolling-origin workflow now also writes two aggregate-only diagnostic files using the same four development folds. The final 15% holdout is not used.
+
+- `phase4b_rolling_origin_calibration.csv`: within each fold and model, sorts household forecasts into ten equal-count forecast bins and reports mean predicted versus mean observed outcomes.
+- `phase4b_rolling_origin_uncertainty.csv`: reports fold MAE, a household-bootstrap 95% interval for MAE, signed residual percentiles (5th and 95th) and absolute-error tail percentiles.
+
+These provide useful calibration and historical error-distribution diagnostics. They do **not** establish calibrated individual predictive intervals for the separate 107-index final horizon. The residual percentiles are not labelled as 90% or 95% predictive intervals. Calibration bins are aggregate summaries and are not individual customer exports.
+
+The extra diagnostics are generated from the expanding-window validation forecasts before the final sealed holdout. The holdout remains consumed and must not be reopened.
