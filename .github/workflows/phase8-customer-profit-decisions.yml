@@ -2,10 +2,16 @@ name: Phase 8 — Customer, Product and Profit Decision Intelligence
 # v1.0.2: classify merchandise-only product insights and report empty-allocation stability as uninformative.
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/phase8-customer-profit-decisions.yml'
+      - 'scripts/phase8_customer_value_profit_decisions.py'
+      - 'tests/test_phase8_customer_value_profit_decisions.py'
+      - 'data/reference/phase8_assumptions.json'
+      - 'data/reference/phase4b_holdout_freeze.json'
+      - 'requirements.txt'
 
 permissions:
   contents: read
@@ -102,7 +108,8 @@ jobs:
               'phase8_scenario_policy_comparison.csv',
               'phase8_decision_stability.csv',
               'phase8_uplift_sensitivity.csv',
-              'phase8_break_even_uplift.csv'
+              'phase8_break_even_uplift.csv',
+            'phase8_product_category_forecast.csv'
           }
           actual = {p.name for p in root.iterdir() if p.is_file()}
           if actual != expected:
@@ -112,6 +119,12 @@ jobs:
               raise SystemExit('Phase 8 accessed a different development cutoff')
           if report['source']['final_holdout_rows_queried'] is not False:
               raise SystemExit('Phase 8 must not query the consumed holdout')
+          if report['private_storage']['contains_household_identifiers'] is not False:
+              raise SystemExit('Private optimizer inputs must not contain household identifiers')
+          if report['private_storage']['included_in_public_github_artifact'] is not False:
+              raise SystemExit('Private optimizer inputs must not enter the public workflow artifact')
+          if not Path('reports/phase8_private/optimization_inputs.csv.gz').is_file():
+              raise SystemExit('Private optimization input file was not created')
           if report['export_policy'] != {
               'household_identifiers_exported': False,
               'household_level_predictions_exported': False,
@@ -132,6 +145,37 @@ jobs:
           path: reports/phase8/*
           if-no-files-found: error
           retention-days: 90
+
+      - name: Upload private optimization inputs to restricted object storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          path = Path('reports/phase8_private/optimization_inputs.csv.gz')
+          if not path.is_file() or path.stat().st_size == 0:
+              raise SystemExit('Missing private optimizer input')
+          client = boto3.client(
+              's3', endpoint_url=os.environ['AWS_ENDPOINT_URL_S3'],
+              aws_access_key_id=os.environ['AWS_ACCESS_KEY_ID'],
+              aws_secret_access_key=os.environ['AWS_SECRET_ACCESS_KEY'],
+              region_name=os.environ['AWS_REGION'],
+              config=Config(s3={'addressing_style': 'path'}),
+          )
+          key = 'profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz'
+          bucket = 'profitmath-ai-backup'
+          client.upload_file(str(path), bucket, key)
+          meta = client.head_object(Bucket=bucket, Key=key)
+          if meta['ContentLength'] != path.stat().st_size:
+              raise RuntimeError('Private optimizer input upload verification failed')
+          print('Verified restricted optimization input upload; bytes:', meta['ContentLength'])
+          PY
 
       - name: Upload aggregate Phase 8 outputs to private Neon Object Storage
         env:
