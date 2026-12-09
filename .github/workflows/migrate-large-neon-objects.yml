@@ -1,0 +1,103 @@
+name: Migrate large derived objects from Neon to Backblaze B2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase5b1-sign-aware-price-validation]
+    paths:
+      - '.github/workflows/migrate-large-neon-objects.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-neon-to-b2-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install transfer client
+        run: python -m pip install 'boto3==1.35.99'
+      - name: Copy large derived objects to B2, verify, then delete from Neon
+        env:
+          NEON_ENDPOINT: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          NEON_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          NEON_SECRET_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          NEON_REGION: ${{ secrets.AWS_REGION }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_ACCESS_KEY: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_SECRET_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os, hashlib, json, tempfile
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+
+          required = ["NEON_ENDPOINT","NEON_ACCESS_KEY","NEON_SECRET_KEY","NEON_REGION",
+                      "B2_ENDPOINT","B2_ACCESS_KEY","B2_SECRET_KEY","B2_REGION","B2_BUCKET"]
+          missing = [k for k in required if not os.getenv(k)]
+          if missing:
+              raise SystemExit("Missing required storage configuration: " + ", ".join(missing))
+
+          cfg = Config(s3={"addressing_style":"path"}, retries={"max_attempts":8,"mode":"standard"})
+          neon = boto3.client("s3", endpoint_url=os.environ["NEON_ENDPOINT"],
+              aws_access_key_id=os.environ["NEON_ACCESS_KEY"],
+              aws_secret_access_key=os.environ["NEON_SECRET_KEY"],
+              region_name=os.environ["NEON_REGION"], config=cfg)
+          b2 = boto3.client("s3", endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_ACCESS_KEY"],
+              aws_secret_access_key=os.environ["B2_SECRET_KEY"],
+              region_name=os.environ["B2_REGION"], config=cfg)
+          neon_bucket = "profitmath-ai-backup"
+          b2_bucket = os.environ["B2_BUCKET"]
+          prefix = "profitmath/complete-journey/"
+          paginator = neon.get_paginator("list_objects_v2")
+          objects = []
+          for page in paginator.paginate(Bucket=neon_bucket, Prefix=prefix):
+              objects.extend(page.get("Contents", []))
+          large = [o for o in objects if o["Size"] > 1_000_000]
+          report = []
+          with tempfile.TemporaryDirectory() as tmp:
+              for obj in large:
+                  key = obj["Key"]
+                  target_key = "derived/complete-journey/" + key[len(prefix):]
+                  local = Path(tmp) / hashlib.sha256(key.encode()).hexdigest()
+                  neon.download_file(neon_bucket, key, str(local))
+                  digest = hashlib.sha256(local.read_bytes()).hexdigest()
+                  b2.upload_file(str(local), b2_bucket, target_key,
+                      ExtraArgs={"Metadata":{"source-key-sha256":hashlib.sha256(key.encode()).hexdigest(),
+                                              "content-sha256":digest}})
+                  copied = b2.head_object(Bucket=b2_bucket, Key=target_key)
+                  if copied["ContentLength"] != obj["Size"]:
+                      raise RuntimeError("B2 size verification failed for " + key)
+                  if copied.get("Metadata",{}).get("content-sha256") != digest:
+                      raise RuntimeError("B2 checksum metadata verification failed for " + key)
+                  neon.delete_object(Bucket=neon_bucket, Key=key)
+                  try:
+                      neon.head_object(Bucket=neon_bucket, Key=key)
+                  except Exception:
+                      pass
+                  else:
+                      raise RuntimeError("Neon object still exists after deletion: " + key)
+                  report.append({"source_key":key,"b2_key":target_key,"bytes":obj["Size"],"sha256":digest,"verified":True,"deleted_from_neon":True})
+                  print(json.dumps(report[-1]))
+          Path("migration_report.json").write_text(json.dumps({"migrated_count":len(report),"objects":report},indent=2))
+          print("Migrated large objects:", len(report))
+          PY
+      - name: Retain migration report
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-neon-to-b2-migration-report
+          path: migration_report.json
+          if-no-files-found: error
+          retention-days: 90
