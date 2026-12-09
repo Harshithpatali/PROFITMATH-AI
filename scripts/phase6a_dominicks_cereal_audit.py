@@ -37,7 +37,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"CREATE VIEW upc_raw AS SELECT * FROM read_csv_auto({q(upc_csv)},header=true,sample_size=-1)")
     mc={r[0].lower():r[0] for r in con.execute("DESCRIBE mv_raw").fetchall()}
     uc={r[0].lower():r[0] for r in con.execute("DESCRIBE upc_raw").fetchall()}
-    required={"store","upc","week","move","price","profit","sale","ok"}
+    required={"store","upc","week_no","move","price","profit","sale","ok"}
     if required-set(mc): raise ValueError("Movement schema missing: "+", ".join(sorted(required-set(mc))))
     quantity_key = "qu" if "qu" in mc else ("qty" if "qty" in mc else None)
     if quantity_key is None: raise ValueError("Movement schema missing bundle-quantity field QU (or legacy QTY)")
@@ -48,7 +48,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"""CREATE TABLE movement AS SELECT
       try_cast({col(mc,'store')} AS BIGINT) store,
       try_cast({col(mc,'upc')} AS BIGINT) upc,
-      try_cast({col(mc,'week')} AS INTEGER) week,
+      try_cast({col(mc,'week_no')} AS INTEGER) week_no,
       try_cast({col(mc,'move')} AS DOUBLE) move,
       try_cast({col(mc,'price')} AS DOUBLE) price,
       try_cast({col(mc,quantity_key)} AS DOUBLE) qty,
@@ -61,7 +61,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     if duplicates: raise ValueError(f"UPC key is not unique: {duplicates} duplicate keys")
     con.execute("CREATE TABLE joined AS SELECT m.*,p.upc AS matched_upc,p.* EXCLUDE(upc) FROM movement m LEFT JOIN products p USING(upc)")
     cur=con.execute("""SELECT count(*) movement_rows,count(DISTINCT store) stores,count(DISTINCT upc) upcs,
-      count(DISTINCT week) weeks,min(week) first_week,max(week) last_week,
+      count(DISTINCT week_no) weeks,min(week_no) first_week,max(week_no) last_week,
       count(*) FILTER(WHERE ok=1) ok_valid_rows,count(*) FILTER(WHERE ok=0) ok_suspect_rows,
       count(*) FILTER(WHERE ok IS NULL) ok_missing_rows,
       count(*) FILTER(WHERE move IS NULL) missing_move_rows,
@@ -79,25 +79,25 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     if int(inventory["stores"] or 0)<60: raise ValueError("Unexpectedly low store coverage in wcer")
     sale_rows=con.execute("SELECT coalesce(sale_code,'<blank>'),count(*) FROM joined GROUP BY 1 ORDER BY 1").fetchall()
     con.execute("""CREATE TABLE eligible_prices AS SELECT * FROM joined
-      WHERE ok=1 AND store IS NOT NULL AND upc IS NOT NULL AND week IS NOT NULL AND price>0 AND qty>0""")
+      WHERE ok=1 AND store IS NOT NULL AND upc IS NOT NULL AND week_no IS NOT NULL AND price>0 AND qty>0""")
     con.execute("""CREATE TABLE upc_week_ref AS
-      SELECT upc,week,median(price) upc_week_cross_store_median
-      FROM eligible_prices GROUP BY upc,week""")
+      SELECT upc,week_no,median(price) upc_week_cross_store_median
+      FROM eligible_prices GROUP BY upc,week_no""")
     con.execute("""CREATE TABLE relative_prices AS
-      SELECT e.store,e.upc,e.week,e.sale_code,e.price/r.upc_week_cross_store_median relative_price
-      FROM eligible_prices e JOIN upc_week_ref r USING(upc,week)
+      SELECT e.store,e.upc,e.week_no,e.sale_code,e.price/r.upc_week_cross_store_median relative_price
+      FROM eligible_prices e JOIN upc_week_ref r USING(upc,week_no)
       WHERE r.upc_week_cross_store_median>0""")
     con.execute("""CREATE TABLE store_week_index AS
-      SELECT store,week,count(*) observed_upc_rows,median(relative_price) median_relative_price_index,
+      SELECT store,week_no,count(*) observed_upc_rows,median(relative_price) median_relative_price_index,
       quantile_cont(relative_price,.25) p25_relative_price_index,
       quantile_cont(relative_price,.75) p75_relative_price_index,
       median(relative_price) FILTER(WHERE sale_code IS NULL) unmarked_sale_relative_price_index,
       count(*) FILTER(WHERE sale_code IS NULL) unmarked_sale_rows,
       count(*) FILTER(WHERE sale_code IS NOT NULL) marked_sale_rows
-      FROM relative_prices GROUP BY store,week""")
+      FROM relative_prices GROUP BY store,week_no""")
     store_week_path=out/"phase6a_cereal_store_week_price_index.csv"
-    con.execute(f"COPY(SELECT * FROM store_week_index ORDER BY week,store) TO {q(store_week_path)} (HEADER,DELIMITER ',')")
-    week_cur=con.execute("""SELECT week,count(*) stores_with_data,
+    con.execute(f"COPY(SELECT * FROM store_week_index ORDER BY week_no,store) TO {q(store_week_path)} (HEADER,DELIMITER ',')")
+    week_cur=con.execute("""SELECT week_no,count(*) stores_with_data,
       median(median_relative_price_index) across_store_median_index,
       quantile_cont(median_relative_price_index,.1) p10_store_index,
       quantile_cont(median_relative_price_index,.9) p90_store_index,
@@ -105,7 +105,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       count(*) FILTER(WHERE median_relative_price_index BETWEEN .95 AND 1.05) stores_between_095_105,
       count(*) FILTER(WHERE median_relative_price_index>1.05) stores_above_105,
       median(unmarked_sale_relative_price_index) unmarked_sale_median_index
-      FROM store_week_index GROUP BY week ORDER BY week""")
+      FROM store_week_index GROUP BY week_no ORDER BY week_no""")
     week_cols=[x[0] for x in week_cur.description]; week_rows=week_cur.fetchall()
     week_screen_path=out/"phase6a_cereal_weekly_price_dispersion.csv"
     with week_screen_path.open("w",newline="",encoding="utf-8") as f:
@@ -115,7 +115,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     first=date(1989,9,14)
     week_decode_path=out/"phase6a_cereal_week_decode.csv"
     with week_decode_path.open("w",newline="",encoding="utf-8") as f:
-        w=csv.writer(f); w.writerow(["week","week_start","week_end"])
+        w=csv.writer(f); w.writerow(["week_no","week_start","week_end"])
         for n in range(1,400):
             d=first+timedelta(days=7*(n-1)); w.writerow([n,d.isoformat(),(d+timedelta(days=6)).isoformat()])
     def jsonable(x):
@@ -136,7 +136,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
         "week_399_start":"1997-05-01","week_399_end":"1997-05-07",
         "source":"Kilts Center Dominick's Data Manual, Week's Decode Table"},
       "price_support_screen":{"grain":"STORE × WEEK",
-        "definition":"For each UPC-week, divide each store's observed price by the cross-store median for that UPC-week; aggregate the ratios by store-week.",
+        "definition":"For each UPC-week_no, divide each store's observed price by the cross-store median for that UPC-week_no; aggregate the ratios by store-week_no.",
         "valid_rows":"OK=1, positive price and positive bundle quantity. Missing movement records are not converted into zero.",
         "sale_field_warning":"SALE codes B/C/S mark a recorded promotion, but a blank SALE does not prove no promotion occurred.",
         "unmarked_sale_subset":"Reported separately; not interpreted as a verified non-promotion subset.",

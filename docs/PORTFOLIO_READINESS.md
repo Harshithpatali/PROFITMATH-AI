@@ -1,0 +1,78 @@
+# Portfolio readiness and completion gates
+
+This document distinguishes completed repository capabilities from research objectives. A phase is not complete merely because its data downloaded, its script ran, or its report was uploaded.
+
+## Current readiness
+
+| Capability | Evidence required for completion | Current state |
+|---|---|---|
+| Source integrity | Source identity, acquisition date, byte size, SHA-256, schema and license/use review | Implemented for current acquisition workflows; maintain manifests |
+| Analytical contract | Documented row eligibility, key/grain checks and leakage-safe time boundaries | Implemented |
+| Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | One validation window; more evaluation required |
+| Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Initial validation implemented; not production validated |
+| Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
+| Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; source feasibility only |
+| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Not implemented |
+| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Not implemented |
+
+## Required work
+
+### 1. Stabilize source workflows
+
+- Keep raw files immutable and verify hashes after acquisition and storage.
+- Make SQL identifiers portable and avoid reserved words as unquoted aliases.
+- Test both synthetic edge cases and official-source schemas.
+- Record failed and successful workflow runs; do not describe a workflow as stable based on one pass.
+- Keep raw source data private unless redistribution terms explicitly permit it.
+
+### 2. Strengthen customer-model evaluation
+
+Use at least several rolling chronological cutoffs, with a final untouched period retained for a single final assessment after model selection. Compare BG/NBD to historical-rate, cohort-rate and simple repeat-rate baselines. Report MAE, RMSE, aggregate bias, calibration by predicted-frequency band, segment-level errors, parameter stability and bootstrap uncertainty.
+
+For monetary forecasts, test Gamma-Gamma assumptions and fit stability at each development cutoff. Compare customer-level and aggregate receipt forecasts with simple monetary baselines. Explicitly identify that `SALES_VALUE` represents retailer receipts, not profit.
+
+### 3. Gate the Dominick's experiment replication
+
+Before estimation, archive authoritative documentation and establish:
+
+- the precise experiment and category;
+- randomization unit and allocation mechanism;
+- treatment/control definitions;
+- treatment and baseline calendar weeks;
+- store/category inclusion and exclusion rules;
+- the method used to recover or verify assignment;
+- whether price movement is an assignment proxy, treatment receipt, or realized outcome.
+
+Then assess pre-treatment balance and attrition/missing-price patterns. Estimate intention-to-treat effects when assignment can be verified. Use inference at the randomization unit (for example, store-level randomization requires store-level or design-consistent inference). Report confidence intervals, randomization inference where feasible, and sensitivity to reconstruction choices. Do not infer assignment from outcomes alone and then call the result randomized.
+
+### 4. Build a transparent profit simulator before an optimizer
+
+Keep observed measures separate from scenario inputs. Require explicit units and time basis for COGS, fulfilment, payment, service, returns, discount funding and campaign cost. Show low/base/high assumptions and sensitivity.
+
+Compare at least:
+- no action;
+- uniform offer;
+- a simple value/risk heuristic;
+- optimized allocation.
+
+Respect budget, eligibility, contact-frequency and operational constraints. Report expected incremental contribution, spend, uncertainty and decision regret. If customer response is not causally identified, label outputs as scenarios, not causal ROI.
+
+### 5. Release a stakeholder interface only after validation
+
+The interface should show data provenance, model version, validation window, baseline comparisons, uncertainty, scenario assumptions and limitations. Provide downloadable aggregate results and a reproducible run identifier. Do not expose private raw data or secrets.
+
+## Portfolio claims that are currently safe
+
+- Built a reproducible retail data acquisition and quality-audit workflow with checksums and private object storage.
+- Developed household purchase-day analytics and a BG/NBD repeat-purchase baseline evaluated on a chronological validation window.
+- Implemented monetary forecasting diagnostics while explicitly distinguishing retailer receipts from contribution profit.
+- Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
+- Acquired and audited Dominick's source files for a planned experimental-pricing replication; treatment assignment and causal effects remain unverified.
+
+## Claims to avoid until the relevant gates pass
+
+- "Production-ready CLV" or "customer lifetime profit".
+- "Causal price elasticity" from the current Complete Journey observational panel.
+- "Randomized treatment effect" from inferred or unverified Dominick's labels.
+- "Actual ROI" or "profit uplift" based only on assumed costs or observational associations.
+- "End-to-end profit optimization platform" before the optimizer is implemented and benchmarked.
