@@ -141,7 +141,10 @@ def main():
       raise SystemExit("BG/NBD returned invalid parameters")
     scored=dev.loc[md.index,["household_key","frequency","recency","T"]].copy()
     scored["bg_nbd_expected_validation_purchase_days"]=fit.conditional_expected_number_of_purchases_up_to_time(
-      val_days,scored.frequency,scored.recency,scored.T).astype(float)
+      float(val_days),
+      scored["frequency"].to_numpy(dtype=np.int64),
+      scored["recency"].to_numpy(dtype=np.float64),
+      scored["T"].to_numpy(dtype=np.float64)).astype(float)
     scored["historical_rate_baseline"]=np.where(scored["T"]>0,scored.frequency/scored["T"]*val_days,0.0)
     scored["zero_baseline"]=0.0
     scored=scored.merge(val,on="household_key",how="left")
