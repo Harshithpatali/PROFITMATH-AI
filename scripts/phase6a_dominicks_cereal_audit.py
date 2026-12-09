@@ -61,7 +61,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     if duplicates: raise ValueError(f"UPC key is not unique: {duplicates} duplicate keys")
     con.execute("CREATE TABLE joined AS SELECT m.*,p.upc AS matched_upc,p.* EXCLUDE(upc) FROM movement m LEFT JOIN products p USING(upc)")
     cur=con.execute("""SELECT count(*) movement_rows,count(DISTINCT store) stores,count(DISTINCT upc) upcs,
-      count(DISTINCT week_no) weeks,min(week_no) first_week,max(week_no) last_week,
+      count(DISTINCT week_no) week_count,min(week_no) first_week,max(week_no) last_week,
       count(*) FILTER(WHERE ok=1) ok_valid_rows,count(*) FILTER(WHERE ok=0) ok_suspect_rows,
       count(*) FILTER(WHERE ok IS NULL) ok_missing_rows,
       count(*) FILTER(WHERE movement_units IS NULL) missing_move_rows,
@@ -74,6 +74,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       sum(price*movement_units/nullif(qty,0)*profit/100) FILTER(WHERE ok=1 AND movement_units IS NOT NULL AND price>0 AND qty>0 AND profit IS NOT NULL) dataset_gross_profit_dollars
       FROM joined""")
     inventory=dict(zip([x[0] for x in cur.description],cur.fetchone()))
+    inventory["weeks"]=inventory.pop("week_count")
     if inventory["first_week"]!=1 or inventory["last_week"]!=399:
         raise ValueError(f"Unexpected WEEK coverage {inventory['first_week']}–{inventory['last_week']}; Kilts manual documents 1–399")
     if int(inventory["stores"] or 0)<60: raise ValueError("Unexpectedly low store coverage in wcer")
