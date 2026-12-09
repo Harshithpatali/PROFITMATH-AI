@@ -70,6 +70,8 @@ jobs:
           test -s reports/phase4b/phase4b_rolling_origin_summary.json
           test -s reports/phase4b/phase4b_rolling_origin_fold_metrics.csv
           test -s reports/phase4b/phase4b_rolling_origin_mae_differences.csv
+          test -s reports/phase4b/phase4b_rolling_origin_calibration.csv
+          test -s reports/phase4b/phase4b_rolling_origin_uncertainty.csv
       - name: Validate sealed holdout, fold coverage and metrics
         run: |
           python - <<'PY'
@@ -80,6 +82,9 @@ jobs:
               raise SystemExit("Final holdout was opened")
           if len(report["design"]["folds"]) != 4:
               raise SystemExit("Expected four rolling-origin folds")
+          for name in ["phase4b_rolling_origin_calibration.csv", "phase4b_rolling_origin_uncertainty.csv"]:
+              if not Path("reports/phase4b", name).is_file():
+                  raise SystemExit("Missing forecast diagnostics: " + name)
           if report["design"]["folds"][-1]["validation_end_share"] > 0.85:
               raise SystemExit("Rolling validation crossed 85% boundary")
           for row in report["retailer_receipt_model_summary"]:
@@ -111,8 +116,8 @@ jobs:
           bucket = "profitmath-ai-backup"
           prefix = "profitmath/complete-journey/phase4b/"
           files = sorted(path for path in Path("reports/phase4b").glob("*") if path.is_file())
-          if len(files) != 3:
-              raise SystemExit(f"Expected 3 aggregate outputs, found {len(files)}")
+          if len(files) != 5:
+              raise SystemExit(f"Expected 5 aggregate outputs, found {len(files)}")
           for path in files:
               key = prefix + path.name
               client.upload_file(str(path), bucket, key)
