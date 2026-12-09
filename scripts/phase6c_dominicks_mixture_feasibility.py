@@ -14,6 +14,38 @@ TOP_K = (4, 6, 8, 10, 12, 16, 20)
 MINIMUM_COMPLETE_ROWS_SCREEN = 200
 
 
+def movement_price_missingness(frame: pd.DataFrame) -> dict:
+    required = {"week", "move", "price", "qu", "ok"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError("Missing movement fields for price-missingness audit: " + ", ".join(sorted(missing)))
+    data = frame.copy()
+    for column in required:
+        data[column] = pd.to_numeric(data[column], errors="coerce")
+    data = data.loc[data["week"].between(121, 224) & data["ok"].eq(1)].copy()
+    valid_price = data["price"].notna() & data["qu"].gt(0) & (data["price"] / data["qu"]).gt(0)
+    valid_price &= np.isfinite(data["price"]) & np.isfinite(data["qu"])
+    zero_move = data["move"].eq(0)
+    positive_move = data["move"].gt(0)
+    invalid_zero = int((zero_move & ~valid_price).sum())
+    zero_count = int(zero_move.sum())
+    invalid_positive = int((positive_move & ~valid_price).sum())
+    positive_count = int(positive_move.sum())
+    return {
+        "ok_rows_in_study_window": int(len(data)),
+        "zero_movement_rows": zero_count,
+        "zero_movement_rows_with_valid_price": int((zero_move & valid_price).sum()),
+        "zero_movement_rows_without_valid_price": invalid_zero,
+        "zero_movement_without_price_share": float(invalid_zero / zero_count) if zero_count else None,
+        "positive_movement_rows": positive_count,
+        "positive_movement_rows_with_valid_price": int((positive_move & valid_price).sum()),
+        "positive_movement_rows_without_valid_price": invalid_positive,
+        "positive_movement_without_price_share": float(invalid_positive / positive_count) if positive_count else None,
+        "missing_or_invalid_price_rows_equal_zero_movement_rows": invalid_zero == zero_count and invalid_positive == 0,
+        "interpretation": "Price is observed primarily when units move. A store-week-UPC price vector restricted to observed prices is selected on product sales; absent price values cannot automatically be treated as missing at random or imputed as posted prices.",
+    }
+
+
 def demean_zone_week_upc_log_prices(frame: pd.DataFrame) -> pd.DataFrame:
     required = {"zone", "week", "upc", "log_unit_price"}
     missing = required - set(frame.columns)
@@ -177,6 +209,7 @@ def run(raw_dir: Path, zones_path: Path, out: Path) -> dict:
         movement_hash = download(meta["movement_url"], movement_zip)
         upc_hash = download(meta["upc_url"], upc_csv)
         movement = read_csv_archive(movement_zip)
+        missingness = movement_price_missingness(movement)
         valid, activity, diagnostics = prepare_category(movement, zones)
         if diagnostics["duplicate_store_upc_week_rows"]:
             raise ValueError(f"{code}: duplicate STORE×UPC×WEEK keys prevent mixture-coordinate construction")
@@ -195,6 +228,7 @@ def run(raw_dir: Path, zones_path: Path, out: Path) -> dict:
             "movement_zip": {"bytes": movement_hash["bytes"], "sha256": movement_hash["sha256"]},
             "upc_csv": {"bytes": upc_hash["bytes"], "sha256": upc_hash["sha256"]},
             "phase6b_movement_diagnostics": diagnostics,
+            "price_missingness_by_movement": missingness,
             "phase6b_eligible_stores": int(store_activity["mixture_store_eligible"].sum()),
             "phase6b_eligible_zone_upc_coordinates": int(len(eligible_upcs)),
             "mixture_coordinate_support": mixture_support,
