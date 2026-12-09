@@ -6,15 +6,15 @@ Phase 5E investigates whether the quantity-weighted PRODUCT_ID × STORE_ID × DA
 
 ## Input and chronology
 
-The workflow reacquires the transaction CSV from the same Kaggle dataset slug configured in Phase 1 (frtgnn/dunnhumby-the-complete-journey), then records a SHA-256 digest for the exact CSV used. This avoids relying on the current Backblaze application key for raw-object reads, which returns 403 Forbidden. It also downloads the Phase 5D JSON from private Neon Object Storage. Before building transaction-level aggregates, the script checks that raw Complete Journey and Phase 5D have identical distinct sequential DAY counts and the same 85% analysis cutoff.
+The workflow reacquires transaction_data.csv and product.csv from the same Kaggle dataset slug configured in Phase 1 (frtgnn/dunnhumby-the-complete-journey), then records SHA-256 digests for both exact CSV inputs. This avoids relying on the current Backblaze application key for raw-object reads, which returns 403 Forbidden. It also downloads the Phase 5D JSON from private Neon Object Storage. Before building transaction-level aggregates, the script checks that raw Complete Journey and Phase 5D have identical distinct sequential DAY counts and the same 85% analysis cutoff.
 
 The script first derives the ordered set of distinct DAY indices. It uses only those indices to define the cutoff. Transaction lines after the 85% cutoff are excluded from the analytical table; final-holdout rows are not aggregated or scored. DAY is a sequential index, not a calendar date.
 
-The analysis keeps positive-quantity transaction lines with product and store identifiers. It does not infer assortment, availability or zero demand from missing transactions.
+The analysis applies the exact Phase 2E product taxonomy classification and retains positive-quantity rows only for classified_merchandise. Fuel, miscellaneous-sales, unknown-taxonomy and unmatched-product rows are excluded, matching the Phase 5A/5D unit-demand panel definition. The Phase 5E product-store pair count must reconcile exactly to Phase 5D before the run can pass. It then keeps classified transaction lines with product and store identifiers. It does not infer assortment, availability or zero demand from missing transactions.
 
 ## Transaction-level price reconstruction
 
-Both guide-derived candidates are calculated at the original transaction-line grain using signed source fields exactly as stored:
+Both guide-derived candidates are calculated at the original transaction-line grain using signed source fields exactly as stored, but only where SALES_VALUE is positive and the required discount fields are present, consistent with the Phase 2E formula-candidate eligibility:
 
 - Regular-price candidate: \`(SALES_VALUE - (RETAIL_DISC + COUPON_MATCH_DISC)) / QUANTITY\`
 - Discounted-price candidate: \`(SALES_VALUE - COUPON_MATCH_DISC) / QUANTITY\`
@@ -73,7 +73,7 @@ Transaction-line reconstruction is approved for descriptive price-support analys
 - phase5e_transaction_price_identification.json — machine-readable transaction price support, external-source inventory, identification criteria and decision.
 - phase5e_product_store_transaction_price_support.csv — product-store-level transaction-line support summary.
 
-The transaction CSV is acquired only inside the ephemeral GitHub Actions runner and is not committed or uploaded. Its SHA-256 is recorded in the summary. The compact JSON is uploaded to private Neon Object Storage under profitmath/complete-journey/phase5e/. The product-store CSV is uploaded to private Backblaze B2 under derived/complete-journey/phase5e/. Both uploads are verified by object size; the GitHub Actions artifact retains both files.
+The transaction and product CSVs are acquired only inside the ephemeral GitHub Actions runner and are not committed or uploaded. Their SHA-256 digests are recorded in the summary. The compact JSON is uploaded to private Neon Object Storage under profitmath/complete-journey/phase5e/. The product-store CSV is uploaded to private Backblaze B2 under derived/complete-journey/phase5e/. Both uploads are verified by object size; the GitHub Actions artifact retains both files.
 
 ## Sources reviewed
 

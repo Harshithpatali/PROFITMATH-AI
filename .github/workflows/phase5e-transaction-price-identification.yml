@@ -58,16 +58,19 @@ jobs:
               raise SystemExit(f"Expected one Kaggle dataset archive, found {len(archives)}")
           archive=archives[0]
           with zipfile.ZipFile(archive) as source:
-              matches=[name for name in source.namelist() if Path(name).name=="transaction_data.csv"]
-              if len(matches)!=1:
-                  raise SystemExit(f"Expected one transaction_data.csv in Kaggle archive, found {len(matches)}")
-              target=root/"transaction_data.csv"
-              with source.open(matches[0]) as input_stream,target.open("wb") as output_stream:
-                  while chunk:=input_stream.read(8*1024*1024):
-                      output_stream.write(chunk)
-          if not target.is_file() or not target.stat().st_size:
-              raise SystemExit("Kaggle transaction_data.csv extraction failed")
-          print("Extracted transaction_data.csv from configured Phase 1 Kaggle mirror",target.stat().st_size)
+              for filename in ["transaction_data.csv","product.csv"]:
+                  matches=[name for name in source.namelist() if Path(name).name==filename]
+                  if len(matches)!=1:
+                      raise SystemExit(f"Expected one {filename} in Kaggle archive, found {len(matches)}")
+                  target=root/filename
+                  with source.open(matches[0]) as input_stream,target.open("wb") as output_stream:
+                      while chunk:=input_stream.read(8*1024*1024):
+                          output_stream.write(chunk)
+          for filename in ["transaction_data.csv","product.csv"]:
+              target=root/filename
+              if not target.is_file() or not target.stat().st_size:
+                  raise SystemExit(f"Kaggle {filename} extraction failed")
+              print("Extracted",filename,"from configured Phase 1 Kaggle mirror",target.stat().st_size)
           PY
           python - <<'PY'
           import boto3
@@ -87,7 +90,7 @@ jobs:
         run: |
           python -m py_compile scripts/phase5e_transaction_price_identification.py tests/test_phase5e_transaction_price_identification.py
           python -m unittest discover -s tests -p 'test_phase5e_transaction_price_identification.py' -v
-          python scripts/phase5e_transaction_price_identification.py --input data/phase5e/transaction_data.csv --phase5d-summary data/phase5e/phase5d_price_response_feasibility.json --output-dir reports/phase5e --memory-limit 4GB --threads 2
+          python scripts/phase5e_transaction_price_identification.py --input data/phase5e/transaction_data.csv --products data/phase5e/product.csv --phase5d-summary data/phase5e/phase5d_price_response_feasibility.json --output-dir reports/phase5e --memory-limit 4GB --threads 2
       - name: Validate decision and upload outputs
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -112,6 +115,8 @@ jobs:
               raise SystemExit("Final holdout was materialized or scored")
           if not report["transaction_price_reconstruction"]["phase5d_comparison"]["same_cutoff_verified"]:
               raise SystemExit("Phase 5D and Phase 5E cutoffs do not match")
+          if not report["transaction_price_reconstruction"]["phase5d_comparison"]["product_store_pair_count_reconciled"]:
+              raise SystemExit("Phase 5D and Phase 5E classified-merchandise populations do not reconcile")
           if report["identification_strategy_assessment"]["direct_external_merge_approved"]:
               raise SystemExit("An external merge was approved without a verified crosswalk")
           if not summary.is_file() or not support.is_file() or support.stat().st_size==0:
