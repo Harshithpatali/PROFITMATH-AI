@@ -62,7 +62,8 @@ class DominicksPriceHistoryTests(unittest.TestCase):
             self.assertEqual(report["phase"], "6D")
             self.assertFalse(report["gates"]["treatment_labels_created"])
             self.assertFalse(report["gates"]["causal_effect_estimation_approved"])
-            rows = list(csv.DictReader((root / "out" / "phase6d_store_candidate_change_windows.csv").open()))
+            with (root / "out" / "phase6d_store_candidate_change_windows.csv").open(encoding="utf-8", newline="") as stream:
+                rows = list(csv.DictReader(stream))
             candidate = [
                 row for row in rows
                 if row["series"] == "all_valid_price_rows"
@@ -90,7 +91,8 @@ class DominicksPriceHistoryTests(unittest.TestCase):
                 and int(row["candidate_start_week"]) == 200
             ]
             self.assertEqual(missing_gate_row, [])
-            coverage = list(csv.DictReader((root / "out" / "phase6d_store_series_coverage.csv").open()))
+            with (root / "out" / "phase6d_store_series_coverage.csv").open(encoding="utf-8", newline="") as stream:
+                coverage = list(csv.DictReader(stream))
             all_series = next(row for row in coverage if row["series"] == "all_valid_price_rows")
             self.assertEqual(int(all_series["observed_index_weeks"]), 32)
             self.assertFalse(report["source"]["missing_weeks_imputed"])
@@ -102,6 +104,27 @@ class DominicksPriceHistoryTests(unittest.TestCase):
             index_path, calendar_path, zones_path = self.write_inputs(root, values, duplicate=True)
             with self.assertRaisesRegex(ValueError, "Duplicate STORE × WEEK"):
                 run(index_path, calendar_path, zones_path, root / "out")
+
+    def test_ranked_candidate_list_keeps_both_price_series_visible(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            values = {
+                store: {week: 1.0 for week in range(1, 400)}
+                for store in range(1, 11)
+            }
+            index_path, calendar_path, zones_path = self.write_inputs(root, values)
+            report = run(index_path, calendar_path, zones_path, root / "out")
+            top = report["results"]["top_descriptive_candidate_windows"]
+            counts = {
+                series: sum(row["series"] == series for row in top)
+                for series in ("all_valid_price_rows", "sale_blank_subset")
+            }
+            self.assertEqual(counts, {
+                "all_valid_price_rows": 5,
+                "sale_blank_subset": 5,
+            })
+            self.assertEqual(len(report["source"]["store_week_index_sha256"]), 64)
+
 
     def test_output_scan_limits_and_coverage_thresholds_are_documented(self):
         with tempfile.TemporaryDirectory() as folder:

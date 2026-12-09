@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 from collections import defaultdict
@@ -17,6 +18,14 @@ POST_WINDOW_WEEKS = 16
 MIN_PRE_COVERAGE = 0.80
 MIN_POST_COVERAGE = 0.80
 MIN_STORES_FOR_RANKING = 10
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -290,17 +299,21 @@ def run(
     write_csv(windows_path, windows)
     write_csv(summary_path, weekly_summary)
 
-    ranked = [
-        row for row in weekly_summary
-        if row["stores_meeting_window_coverage"] >= MIN_STORES_FOR_RANKING
-    ]
-    ranked.sort(
-        key=lambda row: (
-            row["median_absolute_store_change_pct"],
-            row["stores_meeting_window_coverage"],
-        ),
-        reverse=True,
-    )
+    ranked = []
+    for series_name in ("all_valid_price_rows", "sale_blank_subset"):
+        series_ranked = [
+            row for row in weekly_summary
+            if row["series"] == series_name
+            and row["stores_meeting_window_coverage"] >= MIN_STORES_FOR_RANKING
+        ]
+        series_ranked.sort(
+            key=lambda row: (
+                row["median_absolute_store_change_pct"],
+                row["stores_meeting_window_coverage"],
+            ),
+            reverse=True,
+        )
+        ranked.extend(series_ranked[:5])
     report = {
         "phase": "6D",
         "version": "1.0.0",
@@ -311,6 +324,9 @@ def run(
             "calendar_file": week_decode.name,
             "store_zone_reference": store_zones.name,
             "input_rows": input_diagnostics["input_rows"],
+            "store_week_index_sha256": sha256_file(store_week_index),
+            "week_decode_sha256": sha256_file(week_decode),
+            "store_zone_reference_sha256": sha256_file(store_zones),
             "stores": len(series),
             "windows_use_observed_weeks_only": True,
             "missing_weeks_imputed": False,
