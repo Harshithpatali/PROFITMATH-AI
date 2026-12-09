@@ -155,7 +155,6 @@ def main():
     if zero_frequency.any():
       r,alpha,beta_shape,dropout_shape=(float(fit.params_[k]) for k in ["r","alpha","a","b"])
       x=freq[zero_frequency]
-      tx=recency[zero_frequency]
       customer_age=age[zero_frequency]
       z=horizon/(alpha+customer_age+horizon)
       c=beta_shape+dropout_shape+x-1.0
@@ -181,7 +180,10 @@ def main():
     scored.to_csv(out/"bg_nbd_validation_predictions.csv",index=False)
 
     def metrics(p,y):
-      e=np.asarray(p,dtype=float)-np.asarray(y,dtype=float)
+      p=np.asarray(p,dtype=float); y=np.asarray(y,dtype=float)
+      if p.shape!=y.shape or not np.isfinite(p).all() or not np.isfinite(y).all():
+        raise SystemExit("Metric inputs have shape mismatch or non-finite values")
+      e=p-y
       return {"mae":float(np.mean(np.abs(e))),"rmse":float(np.sqrt(np.mean(e**2))),
         "mean_error_pred_minus_actual":float(np.mean(e)),
         "actual_total":int(np.sum(y)),"predicted_total":float(np.sum(p))}
