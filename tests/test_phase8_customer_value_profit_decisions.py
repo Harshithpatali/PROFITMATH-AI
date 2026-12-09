@@ -6,6 +6,7 @@ import pandas as pd
 from scripts.phase8_customer_value_profit_decisions import (
     break_even_uplift_summary,
     calculate_action_economics,
+    forecast_category_sales,
     jaccard,
     make_value_segments,
     select_fixed_offer,
@@ -98,6 +99,31 @@ class Phase8DecisionTests(unittest.TestCase):
         self.assertEqual(first.loc[0, "forecast_value_segment"], "no_positive_repeat_forecast")
         self.assertEqual(set(first.loc[1:, "forecast_value_segment"]), {"low", "medium", "high"})
         self.assertTrue(first["rfm_priority_score"].between(0, 1).all())
+
+    def test_category_forecast_uses_development_only_folds_and_emits_horizon(self):
+        days = list(range(1, 201))
+        rows = []
+        for day in days:
+            rows.append({
+                "day_index": day, "department": "GROCERY",
+                "commodity": "A", "retailer_receipts": float(10 + (day % 7)),
+            })
+            rows.append({
+                "day_index": day, "department": "MEAT",
+                "commodity": "B", "retailer_receipts": float(5 + (day % 3)),
+            })
+        forecast, summary = forecast_category_sales(
+            pd.DataFrame(rows), days, horizon=30
+        )
+        self.assertEqual(len(forecast), 2)
+        self.assertTrue((forecast["forecast_retailer_receipts"] >= 0).all())
+        self.assertEqual(set(forecast["forecast_horizon_day_index_units"]), {30})
+        self.assertIn(summary["selected_method"], {"trailing_28_mean", "seasonal_naive_7"})
+        self.assertEqual(len(summary["validation_folds"]), 6)
+        self.assertTrue(all(
+            fold["validation_end_DAY"] <= days[-1]
+            for fold in summary["validation_folds"]
+        ))
 
     def test_jaccard_empty_and_partial_sets(self):
         self.assertIsNone(jaccard(set(), set()))
