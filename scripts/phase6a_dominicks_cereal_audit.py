@@ -16,7 +16,7 @@ def sha(p):
 def prepare_upc_csv_for_duckdb(source:Path, normalized:Path):
     """Transcode legacy single-byte UPC text to UTF-8 without dropping any CSV rows."""
     raw=source.read_bytes()
-    if raw.startswith(b"\\xef\\xbb\\xbf"):
+    if raw.startswith(b"\xef\xbb\xbf"):
         text=raw.decode("utf-8-sig")
         detected="utf-8-sig"
     else:
