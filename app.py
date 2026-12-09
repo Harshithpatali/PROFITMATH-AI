@@ -193,92 +193,10 @@ def read_private_optimization_profiles(
     return profiles
 
 
-def optimize_interactive_scenario(
-    profiles: pd.DataFrame,
-    uplift_schedule: dict,
-    offer_depths: list[float],
-    uplift_multiplier: float,
-    gross_margin_rate: float,
-    variable_cost_rate: float,
-    existing_sales_redemption_share: float,
-    discount_funding_share: float,
-    campaign_cost_per_contact: float,
-    budget_share: float,
-    contact_share: float,
-) -> dict:
-    """Re-solve the MILP for user-supplied assumptions; return aggregate results only."""
-    import numpy as np
-    from scipy.optimize import Bounds, LinearConstraint, milp
-    from scipy.sparse import coo_matrix
-
-    base = pd.to_numeric(profiles["forecast_receipts"], errors="raise").to_numpy(float)
-    segment_values = profiles["segment"].astype(str).tolist()
-    if len(base) == 0 or not np.isfinite(base).all() or (base <= 0).any():
-        raise ValueError("Optimization profiles must have finite positive forecast receipts")
-    depths = np.asarray(offer_depths, dtype=float)
-    uplift = np.asarray([uplift_schedule[segment] for segment in segment_values], dtype=float)
-    if uplift.shape != (len(base), len(depths)):
-        raise ValueError("Uplift schedule does not align with the private forecast profiles")
-    uplift *= float(uplift_multiplier)
-    incremental_receipts = base[:, None] * uplift
-    gross_increment = incremental_receipts * float(gross_margin_rate)
-    discount_cost = depths[None, :] * float(discount_funding_share) * (
-        base[:, None] * float(existing_sales_redemption_share) + incremental_receipts
-    )
-    variable_cost = incremental_receipts * float(variable_cost_rate)
-    campaign_cost = np.full_like(incremental_receipts, float(campaign_cost_per_contact))
-    contribution = gross_increment - discount_cost - variable_cost - campaign_cost
-    spend = discount_cost + campaign_cost
-
-    budget_cap = float(base.sum()) * float(budget_share)
-    contact_cap = min(len(base), int(np.floor(len(base) * float(contact_share))))
-    customer_count, offer_count = contribution.shape
-    n_variables = customer_count * offer_count
-    rows, cols, values = [], [], []
-    for customer in range(customer_count):
-        for offer in range(offer_count):
-            variable = customer * offer_count + offer
-            rows.extend([customer, customer_count, customer_count + 1])
-            cols.extend([variable, variable, variable])
-            values.extend([1.0, float(spend[customer, offer]), 1.0])
-    matrix = coo_matrix(
-        (values, (rows, cols)), shape=(customer_count + 2, n_variables)
-    ).tocsr()
-    upper = np.concatenate([np.ones(customer_count), [budget_cap, float(contact_cap)]])
-    result = milp(
-        c=-contribution.reshape(-1),
-        integrality=np.ones(n_variables, dtype=np.int32),
-        bounds=Bounds(np.zeros(n_variables), np.ones(n_variables)),
-        constraints=LinearConstraint(matrix, np.full(customer_count + 2, -np.inf), upper),
-        options={"time_limit": 30.0, "mip_rel_gap": 0.001},
-    )
-    if result.x is None or not result.success:
-        raise RuntimeError("Interactive optimization failed: " + result.message)
-    allocation = result.x.reshape(customer_count, offer_count) > 0.5
-    selected_rows, selected_cols = np.where(allocation)
-    if len(selected_rows) > contact_cap:
-        raise RuntimeError("Interactive optimizer exceeded the contact limit")
-    selected_spend = float(spend[selected_rows, selected_cols].sum())
-    if selected_spend > budget_cap + 1e-6:
-        raise RuntimeError("Interactive optimizer exceeded the budget")
-    return {
-        "households_selected": int(len(selected_rows)),
-        "promotion_spend": selected_spend,
-        "incremental_receipts": float(incremental_receipts[selected_rows, selected_cols].sum()),
-        "gross_profit_increment_assumption": float(gross_increment[selected_rows, selected_cols].sum()),
-        "discount_cost_assumption": float(discount_cost[selected_rows, selected_cols].sum()),
-        "variable_cost_assumption": float(variable_cost[selected_rows, selected_cols].sum()),
-        "campaign_cost_assumption": float(campaign_cost[selected_rows, selected_cols].sum()),
-        "expected_incremental_contribution": float(contribution[selected_rows, selected_cols].sum()),
-        "budget_cap": budget_cap,
-        "budget_remaining": max(0.0, budget_cap - selected_spend),
-        "contact_cap": int(contact_cap),
-        "offer_mix": {
-            f"{depth:.0%}": int(np.sum(selected_cols == index))
-            for index, depth in enumerate(depths)
-        },
-        "selected_customer_rows_or_assignments_exported": False,
-    }
+def optimize_interactive_scenario(*args, **kwargs) -> dict:
+    """Use the separately tested MILP implementation for interactive scenarios."""
+    from scripts.interactive_promotion_optimizer import optimize_interactive_scenario as solve
+    return solve(*args, **kwargs)
 
 
 def read_neon_config() -> tuple[dict[str, str] | None, str | None]:
