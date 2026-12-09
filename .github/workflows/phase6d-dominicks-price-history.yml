@@ -35,9 +35,9 @@ jobs:
           pip install 'boto3==1.44.21'
       - name: Download verified Phase 6A derived inputs from private Backblaze B2
         env:
-          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
           python - <<'PY'
           import os
@@ -85,9 +85,9 @@ jobs:
             --output-dir reports/phase6d
       - name: Upload derived diagnostics to private Backblaze B2
         env:
-          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
           python - <<'PY'
           import os
@@ -117,8 +117,8 @@ jobs:
           PY
       - name: Upload compact diagnostic JSON to Neon Object Storage
         env:
-          AWS_ACCESS_KEY_ID: \${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: \${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           python - <<'PY'
           import os
