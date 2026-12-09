@@ -88,7 +88,7 @@ def read_neon_phase8_objects(
     secret_access_key: str,
     region: str,
 ) -> dict[str, bytes]:
-    """Read only the eight published aggregate Phase 8 objects from Neon."""
+    """Read the published aggregate Phase 8 objects."""
     import boto3
     from botocore.config import Config
 
@@ -329,7 +329,7 @@ else:
 forecast_calibration = None
 forecast_uncertainty = None
 private_optimization_profiles = None
-if published_config:
+if published_config and selected_source == "Latest published results":
     try:
         forecast_calibration, forecast_uncertainty = read_forecast_diagnostics(
             published_config["AWS_ENDPOINT_URL_S3"],
@@ -759,7 +759,7 @@ with tab_products:
         if product_forecast_meta:
             st.caption(
                 f"Selected baseline: {product_forecast_meta.get('selected_method', 'not available')}. "
-                f"Development-only folds: {len(product_forecast_meta.get('validation_folds', []))}. "
+                f"Development-only folds: {len({row.get('fold') for row in product_forecast_meta.get('validation_folds', [])})}. "
                 "This is category-level retailer receipts, not SKU units or product profit."
             )
     else:
@@ -782,7 +782,11 @@ with tab_optimization:
 
 
     st.markdown("#### Recalculate the offer plan with your own assumptions")
-    if private_optimization_profiles is not None and data.get("summary"):
+    if (
+        private_optimization_profiles is not None
+        and data.get("summary")
+        and "base_uplift_by_segment_and_depth" in data.get("summary", {}).get("economics", {})
+    ):
         base_economics = data["summary"]["economics"]
         base_scenario = base_economics["scenarios"]["base"]
         uplift_schedule = base_economics["base_uplift_by_segment_and_depth"]
