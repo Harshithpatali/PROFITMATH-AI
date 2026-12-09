@@ -1,4 +1,5 @@
 name: Phase 8 — Customer, Product and Profit Decision Intelligence
+# v1.0.1: product ranking and affinity are restricted to classified merchandise.
 
 on:
   push:
