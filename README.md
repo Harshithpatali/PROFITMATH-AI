@@ -15,7 +15,7 @@ The repository combines customer purchase modelling, data-quality engineering, p
 | Customer behaviour | Household purchase-day cohorts and BG/NBD validation against simple baselines | Implemented; one validation window |
 | Monetary customer value | Gamma-Gamma assumption screening and expected retailer-receipt forecasts | Implemented; rolling-origin validation outstanding |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
-| Dominick's experimental pricing | Official source acquisition, source audit and mixture-feasibility diagnostics | In progress; assignment reconstruction not approved |
+| Dominick's experimental pricing | Official source acquisition, mixture-feasibility diagnostics and descriptive price-history change-window scan | Source/price-history diagnostics implemented; original assignment and exact experiment dates unverified |
 | Incremental contribution-profit optimization | No completed validated optimizer yet | Planned |
 | Stakeholder dashboard | No completed dashboard in this repository | Planned |
 
@@ -92,15 +92,15 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Phase 6A — Dominick's experiment feasibility](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md)
 - [Phase 6B — Dominick's source audit](docs/PHASE6B_DOMINICKS_SOURCE_AUDIT.md)
 - [Phase 6C — mixture feasibility](docs/PHASE6C_DOMINICKS_MIXTURE_FEASIBILITY.md)
+- [Phase 6D — price-history change windows](docs/PHASE6D_DOMINICKS_PRICE_HISTORY.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
 
 ## Next completion gates
 
-1. Stabilize and test the Dominick's acquisition/audit workflow.
+1. Verify the Dominick's experimental assignment mechanism and exact test-period calendar from authoritative documentation; Phase 6D candidate windows are descriptive leads only.
 2. Add rolling-origin customer and monetary forecast evaluation.
-3. Verify the experimental assignment mechanism and test-period calendar from authoritative documentation before replication.
-4. Estimate and report an experimental effect only if the assignment reconstruction and inference design pass review.
-5. Build a constrained profit simulator with explicit cost scenarios and compare it with no-action and simple heuristic baselines.
-6. Publish reproducible aggregate results and a stakeholder-facing dashboard only after the analytical outputs are validated.
+3. Estimate and report an experimental effect only if assignment reconstruction and the inference design pass review.
+4. Build a constrained profit simulator with explicit cost scenarios and compare it with no-action and simple heuristic baselines.
+5. Publish reproducible aggregate results and a stakeholder-facing dashboard only after the analytical outputs are validated.
 
 **Current positioning:** an active retail decision-science research project with implemented data engineering, customer modelling and identification diagnostics—not yet a completed profit optimization product.

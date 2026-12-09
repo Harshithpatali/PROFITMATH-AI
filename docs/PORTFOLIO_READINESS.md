@@ -11,7 +11,7 @@ This document distinguishes completed repository capabilities from research obje
 | Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | One validation window; more evaluation required |
 | Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Initial validation implemented; not production validated |
 | Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
-| Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; source feasibility only |
+| Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; Phase 6A–6D source and descriptive timing diagnostics complete, but assignment and exact experiment dates remain unverified |
 | Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Not implemented |
 | Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Not implemented |
 
@@ -32,6 +32,8 @@ Use at least several rolling chronological cutoffs, with a final untouched perio
 For monetary forecasts, test Gamma-Gamma assumptions and fit stability at each development cutoff. Compare customer-level and aggregate receipt forecasts with simple monetary baselines. Explicitly identify that `SALES_VALUE` represents retailer receipts, not profit.
 
 ### 3. Gate the Dominick's experiment replication
+
+Phase 6D scans 26-week pre/16-week post relative-price windows as descriptive candidates, enforcing 80% observed-week coverage in both windows. Candidate weeks are not treated as experiment dates. The store-week index is composition-sensitive and the SALE-blank subset is not a verified no-promotion sample.
 
 Before estimation, archive authoritative documentation and establish:
 
@@ -67,7 +69,7 @@ The interface should show data provenance, model version, validation window, bas
 - Developed household purchase-day analytics and a BG/NBD repeat-purchase baseline evaluated on a chronological validation window.
 - Implemented monetary forecasting diagnostics while explicitly distinguishing retailer receipts from contribution profit.
 - Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
-- Acquired and audited Dominick's source files for a planned experimental-pricing replication; treatment assignment and causal effects remain unverified.
+- Acquired and audited Dominick's source files, tested observed-price support, and screened candidate relative-price change windows; original treatment assignment, exact experiment dates and causal effects remain unverified.
 
 ## Claims to avoid until the relevant gates pass
 
