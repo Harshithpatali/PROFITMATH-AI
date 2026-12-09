@@ -11,11 +11,6 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 SNAPSHOT_PATH = ROOT / "data" / "reference" / "phase8_dashboard_snapshot.json"
-PHASE8_ARTIFACT_URL = (
-    "https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302/artifacts/16280688622"
-)
-PHASE8_RUN_URL = "https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302"
-PHASE4B_RUN_URL = "https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48296003418"
 NEON_BUCKET = "profitmath-ai-backup"
 NEON_PREFIX = "profitmath/complete-journey/phase8/"
 NEON_SECRET_NAMES = ("AWS_ENDPOINT_URL_S3", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION")
@@ -139,7 +134,7 @@ def load_neon_phase8_data(snapshot: dict, config: dict[str, str]) -> dict:
             archive.writestr(filename, content)
     data = load_phase8_artifact(buffer.getvalue(), snapshot["phase4b_holdout_metrics"], snapshot)
     data["is_uploaded_artifact"] = False
-    data["data_source"] = "Neon Object Storage"
+    data["data_source"] = "Published results"
     return data
 
 
@@ -148,11 +143,11 @@ def read_neon_config() -> tuple[dict[str, str] | None, str | None]:
     try:
         config = {name: str(st.secrets[name]).strip() for name in NEON_SECRET_NAMES}
     except Exception:
-        return None, "Neon Object Storage secrets are not configured in Streamlit Cloud."
+        return None, "Published results are not configured. Showing the built-in backup data."
     if any(not value or "REPLACE_ME" in value for value in config.values()):
-        return None, "One or more Neon Object Storage secrets are empty or still contain placeholders."
+        return None, "The published-results connection settings are incomplete."
     if not config["AWS_ENDPOINT_URL_S3"].startswith("https://"):
-        return None, "AWS_ENDPOINT_URL_S3 must be the HTTPS endpoint from Neon Connect → Storage."
+        return None, "The published-results endpoint must use HTTPS."
     return config, None
 
 
@@ -232,43 +227,41 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-snapshot = load_snapshot()
-neon_config, neon_config_message = read_neon_config()
 
-st.sidebar.markdown("### Data source")
-if neon_config:
+snapshot = load_snapshot()
+published_config, published_config_message = read_neon_config()
+
+st.sidebar.markdown("### Dashboard data")
+if published_config:
     selected_source = st.sidebar.radio(
-        "Load published results from",
-        ["Neon Object Storage", "Committed snapshot"],
+        "Show data",
+        ["Latest published results", "Built-in backup snapshot"],
         index=0,
-        help="Neon is the default source. The committed snapshot remains available as a fallback.",
+        help="Use the latest published analysis or the backup included with this app.",
     )
 else:
-    selected_source = "Committed snapshot"
-    st.sidebar.info(neon_config_message or "Showing the committed aggregate snapshot.")
+    selected_source = "Built-in backup snapshot"
+    st.sidebar.info(published_config_message or "Showing the built-in backup data.")
 
-st.sidebar.caption(f"Neon bucket: {NEON_BUCKET}")
-st.sidebar.caption(f"Neon prefix: {NEON_PREFIX}")
-if st.sidebar.button("Refresh published results", use_container_width=True):
+if st.sidebar.button("Refresh data", use_container_width=True):
     st.cache_data.clear()
     st.rerun()
 
-if selected_source == "Neon Object Storage" and neon_config:
+if selected_source == "Latest published results" and published_config:
     try:
-        with st.spinner("Loading published aggregate results from Neon Object Storage..."):
-            data = load_neon_phase8_data(snapshot, neon_config)
-        st.sidebar.success("Connected · aggregate results loaded")
-    except Exception as error:  # Fallback keeps the public portfolio dashboard usable.
+        with st.spinner("Loading the latest published analysis..."):
+            data = load_neon_phase8_data(snapshot, published_config)
+        st.sidebar.success("Latest published results loaded")
+    except Exception as error:
         data = snapshot_to_dashboard(snapshot)
-        st.sidebar.error("Neon storage could not be read. Showing the committed snapshot.")
+        st.sidebar.warning("Could not load the latest results. Showing the built-in backup.")
         st.sidebar.caption(
-            f"Failure type: {type(error).__name__}. Check the read-only credential, "
-            "endpoint, region, bucket and object prefix."
+            f"Connection issue: {type(error).__name__}. The backup keeps the dashboard available."
         )
 else:
     data = snapshot_to_dashboard(snapshot)
-    if neon_config:
-        st.sidebar.caption("Using the repository's committed aggregate snapshot.")
+    if published_config:
+        st.sidebar.caption("Showing the built-in backup snapshot.")
 
 segments = data["customer_segments"]
 categories = data["top_categories"]
@@ -279,35 +272,7 @@ break_even = data["break_even"]
 holdout = data["phase4b_holdout_metrics"]
 constraints = data["constraints"]
 
-
-st.title("PROFITMATH AI")
-st.subheader("Understand customer sales, products and promotion decisions")
-st.markdown(
-    "A retail decision-support dashboard that helps answer three practical questions: "
-    "**Which customer groups are expected to bring in sales? Which products sell most? "
-    "Would a promotion be worth its cost under our current assumptions?**"
-)
-st.warning(
-    "This is a research prototype. Sales forecasts are not profit forecasts. "
-    "Promotion results are simulations based on assumptions, not proven campaign outcomes."
-)
-
-left, right = st.columns([3, 1])
-with left:
-    st.markdown(
-        "**What this dashboard does:** learns from past shopping patterns, estimates future "
-        "retailer sales, summarises product sales and tests whether discount offers could make "
-        "economic sense."
-    )
-with right:
-    st.markdown(f"[View analysis run]({PHASE8_RUN_URL})")
-    st.markdown(f"[View forecast test]({PHASE4B_RUN_URL})")
-
-tab_overview, tab_customers, tab_products, tab_decisions, tab_method = st.tabs(
-    ["At a glance", "Customer groups", "Products", "Promotions", "How it works"]
-)
-
-# Friendly display helpers. Keep the source data and calculations unchanged.
+# The dashboard supports both the compact committed snapshot and the full published output.
 segment_label_col = (
     "forecast_value_segment" if "forecast_value_segment" in segments.columns else "segment"
 )
@@ -326,142 +291,244 @@ contribution_col = (
     if "expected_incremental_contribution_scenario" in policies.columns
     else "contribution"
 )
+segment_labels = {
+    "high": "Highest forecast-sales group",
+    "medium": "Middle forecast-sales group",
+    "low": "Lowest forecast-sales group",
+    "no_positive_repeat_forecast": "No positive repeat-sales forecast",
+    "no positive repeat forecast": "No positive repeat-sales forecast",
+}
+segments_view = segments.copy()
+segments_view["Customer group"] = (
+    segments_view[segment_label_col].astype(str).str.lower().map(segment_labels)
+    .fillna(segments_view[segment_label_col].astype(str))
+)
+segments_view["Forecast sales (dataset units)"] = pd.to_numeric(
+    segments_view[receipt_forecast_col], errors="coerce"
+).fillna(0.0)
+if receipt_share_col == "receipt_share_of_forecast":
+    segments_view["Share of forecast sales (%)"] = (
+        pd.to_numeric(segments_view[receipt_share_col], errors="coerce").fillna(0.0) * 100
+    )
+else:
+    segments_view["Share of forecast sales (%)"] = pd.to_numeric(
+        segments_view[receipt_share_col], errors="coerce"
+    ).fillna(0.0)
+forecast_receipts_total = float(segments_view["Forecast sales (dataset units)"].sum())
+forecast_purchase_days_total = (
+    float(pd.to_numeric(segments["predicted_purchase_days"], errors="coerce").fillna(0).sum())
+    if "predicted_purchase_days" in segments.columns else None
+)
+high_group = segments_view.loc[
+    segments_view[segment_label_col].astype(str).str.lower() == "high"
+]
+high_share = (
+    float(high_group["Share of forecast sales (%)"].iloc[0])
+    if not high_group.empty else 0.0
+)
+households_assessed = int(pd.to_numeric(segments["households"], errors="coerce").fillna(0).sum())
+positive_population = int(constraints["decision_population"])
+
+def selected_holdout_row(target: str, model_fragment: str) -> pd.Series | None:
+    rows = holdout.loc[
+        (holdout["target"].astype(str) == target)
+        & holdout["model"].astype(str).str.contains(model_fragment, case=False, regex=False)
+    ]
+    return None if rows.empty else rows.iloc[0]
+
+purchase_test = selected_holdout_row("purchase_days", "BG/NBD")
+receipt_test = selected_holdout_row("retailer_receipts", "customer mean")
+base_optimizer_rows = policies.loc[
+    (policies["scenario"].astype(str).str.lower() == "base")
+    & policies["policy"].astype(str).str.lower().isin(["scenario_milp", "scenario milp"])
+]
+base_optimizer_row = None if base_optimizer_rows.empty else base_optimizer_rows.iloc[0]
+base_offers = int(base_optimizer_row["contacts"]) if base_optimizer_row is not None else 0
+base_contribution = (
+    float(base_optimizer_row[contribution_col])
+    if base_optimizer_row is not None and contribution_col in base_optimizer_row.index else 0.0
+)
+
+st.title("PROFITMATH AI")
+st.subheader("Forecast retail sales. Understand products. Make better promotion decisions.")
+st.markdown(
+    "A retail analytics workspace that turns past shopping activity into a view of expected "
+    "customer sales, shows which products recorded the most sales, and tests whether promotions "
+    "could be worth their cost."
+)
+st.warning(
+    "Research prototype: forecasts are estimates, not guarantees. Sales are not the same as profit. "
+    "Promotion results are simulations based on assumptions, not proven campaign outcomes."
+)
+
+tab_overview, tab_forecast, tab_customers, tab_products, tab_optimization, tab_method = st.tabs(
+    ["Overview", "Forecast", "Customer groups", "Products", "Optimization", "Methodology"]
+)
 
 with tab_overview:
-    st.markdown("### The main findings")
-    high_rows = segments.loc[segments[segment_label_col].astype(str).str.lower() == "high"]
-    if not high_rows.empty:
-        if receipt_share_col == "receipt_share_of_forecast":
-            high_share = float(high_rows[receipt_share_col].iloc[0]) * 100
-        else:
-            high_share = float(high_rows[receipt_share_col].iloc[0])
-    else:
-        high_share = 0.0
-
-    scored_households = (
-        int(data["summary"]["customer_intelligence"]["scored_households"])
-        if data.get("summary")
-        else int(segments["households"].sum())
-    )
-    positive_population = int(constraints["decision_population"])
-    base_rows = policies.loc[
-        (policies["scenario"].astype(str).str.lower() == "base")
-        & (policies["policy"].astype(str).str.lower().isin(["scenario_milp", "scenario milp"]))
-    ]
-    offers_selected = int(base_rows["contacts"].iloc[0]) if not base_rows.empty else 0
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Households assessed", f"{scored_households:,}", help="Anonymised household records with enough history for the forecast.")
-    m2.metric("Households with forecast sales", f"{positive_population:,}", help="Households with a positive forecast, eligible for the simulated promotion analysis.")
-    m3.metric("Sales share from highest group", f"{high_share:.1f}%", help="Share of all forecast retailer receipts attributed to the highest forecast-sales group. This is not profit.")
-    m4.metric("Promotions selected", f"{offers_selected:,}", help="Number of households the optimiser recommends contacting in the standard base scenario.")
-
-    st.markdown("### What does the customer result mean?")
-    st.info(
-        f"The highest forecast-sales group contains about one-third of the households, "
-        f"but accounts for **{high_share:.1f}% of predicted retailer sales** over the forecast period. "
-        "This helps the retailer see where forecast sales are concentrated. It does not show "
-        "which households are most profitable."
-    )
-
-    st.markdown("### How accurate were the forecasts on later historical data?")
+    st.markdown("### At a glance")
     st.write(
-        "The models were tested on a later period of the dataset that was kept separate from model "
-        "development. The figures below describe average forecast errors on that test period."
+        "Start here for the business picture. Open **Forecast** to see expected future sales and "
+        "how the forecasts performed on a later test period. Open **Optimization** to see whether "
+        "promotions appear worthwhile under the current assumptions."
     )
-    metric_df = holdout.copy()
-    purchase = metric_df.loc[
-        metric_df["target"] == "purchase_days",
-        ["model", "mae", "rmse", "wape_pct"],
-    ].rename(columns={
-        "model": "Forecast method",
-        "mae": "Average error (purchase days)",
-        "rmse": "Error score (larger misses count more)",
-        "wape_pct": "Weighted error (%)",
-    })
-    receipts = metric_df.loc[
-        metric_df["target"] == "retailer_receipts",
-        ["model", "mae", "rmse", "wape_pct"],
-    ].rename(columns={
-        "model": "Forecast method",
-        "mae": "Average household error (dataset units)",
-        "rmse": "Error score (larger misses count more)",
-        "wape_pct": "Weighted error (%)",
-    })
-    c1, c2 = st.columns(2)
-    with c1:
-        st.markdown("**Future shopping days**")
-        st.dataframe(purchase, hide_index=True, use_container_width=True)
-    with c2:
-        st.markdown("**Future retailer sales**")
-        st.dataframe(receipts, hide_index=True, use_container_width=True)
-
+    a, b, c, d = st.columns(4)
+    a.metric("Households assessed", f"{households_assessed:,}")
+    b.metric("Forecast sales", number(forecast_receipts_total), help="Estimated retailer receipts across the forecast horizon, in dataset units.")
+    c.metric("Sales from highest group", f"{high_share:.1f}%", help="Share of forecast retailer receipts attributed to the highest forecast-sales group. Not profit.")
+    d.metric("Offers recommended", f"{base_offers:,}", help="The optimizer's recommendation under the standard base assumptions.")
+    st.markdown("### What the analysis currently says")
+    st.markdown(
+        f"- **Future sales:** approximately **{number(forecast_receipts_total)} dataset units** are forecast across the customer groups over 107 sequential time-index units."
+    )
+    st.markdown(
+        f"- **Customer concentration:** the highest forecast-sales group represents **{high_share:.1f}%** of forecast receipts."
+    )
+    st.markdown(
+        f"- **Promotion decision:** the optimizer recommends **{base_offers} offers** under the standard base assumptions."
+    )
     st.caption(
-        "Average error = typical size of a miss. Weighted error = total absolute error divided "
-        "by total actual sales or purchase days. Lower is better. Dataset monetary units are "
-        "reported as provided by the source; no currency conversion is implied."
+        "Dataset units are shown as provided in the source data. No currency symbol is assumed."
     )
-    st.warning(
-        "The sales forecast was better than the two tested global-average alternatives, but it "
-        "still underpredicted total test-period receipts by 7.68%. Its test-period average household "
-        "error was 234.39 dataset units, compared with 150.25 during rolling development checks. "
-        "Use it as an estimate, not a promise."
+
+with tab_forecast:
+    st.markdown("### What sales and shopping activity could we expect?")
+    st.write(
+        "The forecast estimates two things: how often households may shop, and how much retailer "
+        "sales those shopping visits may generate. The forecast covers 107 sequential time-index "
+        "units from the source dataset; it should not be interpreted as a calendar-date promise."
     )
+
+    f1, f2, f3 = st.columns(3)
+    f1.metric(
+        "Expected retailer sales",
+        number(forecast_receipts_total),
+        help="Total forecast receipts across all scored households, in dataset units.",
+    )
+    f2.metric(
+        "Households with forecast sales",
+        f"{positive_population:,}",
+        help="Households with a positive future sales estimate.",
+    )
+    f3.metric(
+        "Expected shopping days",
+        number(forecast_purchase_days_total, 0) if forecast_purchase_days_total is not None else "Included in detailed model outputs",
+        help="Expected purchase-day count aggregated from the full published customer-segment output. Not available in the compact backup snapshot.",
+    )
+
+    st.markdown("#### Where are forecast sales expected to come from?")
+    st.bar_chart(
+        segments_view.set_index("Customer group")[["Forecast sales (dataset units)"]]
+    )
+    forecast_cols = [
+        "Customer group", "households",
+        "Forecast sales (dataset units)", "Share of forecast sales (%)",
+    ]
+    if "predicted_purchase_days" in segments.columns:
+        segments_view["Expected shopping days"] = pd.to_numeric(
+            segments["predicted_purchase_days"], errors="coerce"
+        ).fillna(0)
+        forecast_cols.append("Expected shopping days")
+    forecast_table = segments_view[forecast_cols].rename(
+        columns={"households": "Number of households"}
+    )
+    st.dataframe(forecast_table, hide_index=True, use_container_width=True)
+    st.caption(
+        "These figures describe predicted retailer receipts based on historical purchasing patterns. "
+        "They are not profit, customer lifetime value or guaranteed future sales."
+    )
+
+    st.markdown("#### How accurate were the forecasts on a later test period?")
+    st.write(
+        "The project kept a later part of the historical data separate from model development. "
+        "The frozen forecasts were evaluated on that untouched period. The table below compares "
+        "the model's total prediction with what was actually recorded."
+    )
+    if purchase_test is not None:
+        st.markdown("**Shopping frequency forecast**")
+        p1, p2, p3, p4 = st.columns(4)
+        p1.metric("Predicted purchase days", number(purchase_test["predicted_total"], 0))
+        p2.metric("Actual purchase days", number(purchase_test["actual_total"], 0))
+        p3.metric("Average household error", number(purchase_test["mae"], 2))
+        p4.metric("Weighted error", f"{float(purchase_test['wape_pct']):.2f}%")
+        st.caption(
+            "The purchase-frequency model estimated the number of distinct shopping days. "
+            "Average household error is the average absolute difference between estimated and actual days."
+        )
+    if receipt_test is not None:
+        st.markdown("**Retailer sales forecast**")
+        r1, r2, r3, r4 = st.columns(4)
+        r1.metric("Predicted sales", number(receipt_test["predicted_total"]))
+        r2.metric("Actual sales", number(receipt_test["actual_total"]))
+        r3.metric("Average household error", number(receipt_test["mae"]))
+        r4.metric("Weighted error", f"{float(receipt_test['wape_pct']):.2f}%")
+        st.caption(
+            "Weighted error compares the total absolute forecast miss with total actual receipts. "
+            "Lower is better. These are dataset monetary units, not a confirmed currency."
+        )
+        underprediction = (
+            (float(receipt_test["actual_total"]) - float(receipt_test["predicted_total"]))
+            / float(receipt_test["actual_total"]) * 100
+            if float(receipt_test["actual_total"]) else 0.0
+        )
+        st.warning(
+            f"The selected sales forecast underestimated total receipts by {underprediction:.2f}% "
+            "on this test period. This limitation is carried into the decision analysis."
+        )
+
+    st.markdown("#### How to read the forecast quality")
+    with st.expander("What does average error mean?"):
+        st.write(
+            "It is the average size of the difference between a household's forecast and what "
+            "actually happened. Smaller values mean forecasts were closer on average."
+        )
+    with st.expander("What does weighted error mean?"):
+        st.write(
+            "It compares all forecast misses with the total actual amount. For example, a weighted "
+            "error of 41.42% means the sum of absolute forecast errors was about 41.42% of actual "
+            "receipts. Smaller values are better."
+        )
+    with st.expander("Which methods are used?"):
+        st.write(
+            "Shopping frequency uses BG/NBD, a statistical repeat-purchase model based on how often "
+            "and how recently households shopped. Retailer sales use each household's historical "
+            "purchase rate multiplied by its average receipts per shopping day. These methods were "
+            "frozen before the final test period."
+        )
 
 with tab_customers:
-    st.markdown("### Where we expect sales to come from")
+    st.markdown("### Which customer groups are expected to bring in sales?")
     st.write(
-        "We ranked households by their predicted retailer sales for the next 107 sequential "
-        "DAY-index units, then divided the positive-forecast households into three similarly "
-        "sized groups. The chart shows each group's **share of all forecast sales**."
+        "Households with a positive sales forecast are ranked from highest to lowest expected "
+        "receipts and split into three similarly sized groups. This chart shows each group's "
+        "share of all forecast retailer sales."
     )
-
-    display_segments = segments.copy()
-    if receipt_share_col == "receipt_share_of_forecast":
-        display_segments["share_of_forecast_sales_pct"] = display_segments[receipt_share_col] * 100
-    elif receipt_share_col in display_segments.columns:
-        display_segments["share_of_forecast_sales_pct"] = display_segments[receipt_share_col]
-
-    label_map = {
-        "high": "Highest forecast-sales group",
-        "medium": "Middle forecast-sales group",
-        "low": "Lowest forecast-sales group",
-        "no_positive_repeat_forecast": "No repeat sales forecast",
-        "no positive repeat forecast": "No repeat sales forecast",
-    }
-    display_segments["Customer group"] = (
-        display_segments[segment_label_col].astype(str).str.lower().map(label_map)
-        .fillna(display_segments[segment_label_col].astype(str))
+    customer_chart = segments_view.set_index("Customer group")[["Share of forecast sales (%)"]]
+    st.bar_chart(customer_chart)
+    customer_cols = [
+        "Customer group", "households",
+        "Forecast sales (dataset units)", "Share of forecast sales (%)",
+    ]
+    customer_table = segments_view[customer_cols].rename(
+        columns={"households": "Number of households"}
     )
-    share_table = display_segments[[
-        "Customer group", "households", receipt_forecast_col, "share_of_forecast_sales_pct"
-    ]].rename(columns={
-        "households": "Number of households",
-        receipt_forecast_col: "Predicted retailer sales (dataset units)",
-        "share_of_forecast_sales_pct": "Share of forecast sales (%)",
-    })
-    st.bar_chart(
-        share_table.set_index("Customer group")[["Share of forecast sales (%)"]]
-    )
-    st.dataframe(share_table, hide_index=True, use_container_width=True)
+    st.dataframe(customer_table, hide_index=True, use_container_width=True)
     st.success(
-        f"How to read this: the highest group has {int(high_rows['households'].iloc[0]):,} households "
-        f"and contributes {high_share:.2f}% of forecast sales. Each main group contains roughly "
-        "the same number of households, so the difference is the sales each group is expected to generate."
-        if not high_rows.empty else
-        "The customer groups are summaries of predicted retailer sales, not profit groups."
+        f"The highest forecast-sales group contains {int(high_group['households'].iloc[0]):,} households "
+        f"and represents {high_share:.2f}% of forecast retailer sales."
+        if not high_group.empty else
+        "Customer groups summarise predicted retailer sales; they are not profit groups."
     )
-    st.caption(
-        "Important: these are forecast-sales groups, not customer-profit tiers. "
-        "The 71.13% figure is a share of predicted sales, not a share of customers or profit. "
-        "No individual household scores or identities are shown."
+    st.info(
+        "A group's share is a percentage of predicted sales, not its percentage of customers or profit. "
+        "These groupings are based on forecast receipts; they are not independently discovered customer types."
     )
 
 with tab_products:
-    st.markdown("### Which merchandise categories had the highest recorded sales?")
+    st.markdown("### Which products and categories recorded the most sales?")
     st.write(
-        "This section looks back at eligible recorded transactions in the development period. "
-        "It ranks ordinary merchandise by retailer receipts. These are sales amounts, not product profit."
+        "These rankings summarise eligible historical transactions in the development period. "
+        "They show recorded retailer receipts, not product margin or profit."
     )
     category_view = categories.copy()
     if "receipt_share" in category_view.columns and "receipt_share_pct" not in category_view.columns:
@@ -483,17 +550,18 @@ with tab_products:
     })
     st.dataframe(category_display, hide_index=True, use_container_width=True)
     if "retailer_receipts" in category_view.columns:
-        chart_category = category_view[["commodity", "retailer_receipts"]].copy()
-        chart_category = chart_category.rename(columns={
-            "commodity": "Product category",
-            "retailer_receipts": "Recorded sales (dataset units)",
-        }).set_index("Product category")
-        st.bar_chart(chart_category)
+        category_chart = category_view[["commodity", "retailer_receipts"]].rename(
+            columns={
+                "commodity": "Product category",
+                "retailer_receipts": "Recorded sales (dataset units)",
+            }
+        ).set_index("Product category")
+        st.bar_chart(category_chart)
 
-    st.markdown("### Individual products with the highest recorded sales")
+    st.markdown("#### Products with the highest recorded sales")
     st.write(
-        "The source uses product codes rather than consumer-facing product names. "
-        "These rankings show which codes generated the most eligible recorded receipts."
+        "The dataset identifies products using product codes rather than consumer-facing names. "
+        "The table shows the products with the highest eligible recorded receipts."
     )
     product_view = products.head(20).copy()
     product_cols = [
@@ -514,72 +582,100 @@ with tab_products:
     })
     st.dataframe(product_display, hide_index=True, use_container_width=True)
     st.caption(
-        "Quantity units are not standardised across all products. Compare quantities only within "
-        "the same product code, not between different products. Fuel and miscellaneous sales "
-        "are excluded from these merchandise rankings."
+        "Quantity units are not standardised across products. Compare quantities only within the "
+        "same product code. Fuel and miscellaneous sales are excluded from merchandise rankings."
     )
 
-with tab_decisions:
-    st.markdown("### Would offering discounts be worth the cost?")
+with tab_optimization:
+    st.markdown("### Should the retailer spend money on promotions?")
     st.write(
-        "The decision tool estimates whether extra sales from a promotion could cover the discount, "
-        "other assumed costs and campaign expenses. It compares several ways to choose households "
-        "and allows the optimiser to recommend no promotion when none of the offers looks worthwhile."
+        "The optimizer compares different ways of choosing households for discounts. It estimates "
+        "the extra sales a promotion might create, then subtracts estimated discounts and campaign "
+        "costs. It is allowed to recommend **no promotion** when the offers do not look worthwhile."
     )
     st.warning(
-        "This is a what-if simulation. Customer response, profit margin, discount funding and "
-        "campaign costs are assumptions—not results from a randomised promotion experiment."
+        "The response rates, margin, discount funding and campaign costs are assumptions for "
+        "testing possible outcomes. They have not been measured in a randomised campaign."
     )
 
     scenario_names = list(policies["scenario"].dropna().astype(str).unique())
     default_index = next(
         (i for i, value in enumerate(scenario_names) if value.lower() == "base"), 0
     )
-    selected_scenario = st.selectbox(
-        "Choose an assumption setting",
+    chosen_scenario = st.selectbox(
+        "Choose a business assumption",
         scenario_names,
         index=default_index,
-        help="Conservative, base and optimistic settings use different assumed response and cost inputs.",
+        help="The conservative, base and optimistic settings use different assumed response and cost inputs.",
     )
     scenario_rows = policies.loc[
-        policies["scenario"].astype(str) == selected_scenario
+        policies["scenario"].astype(str) == chosen_scenario
     ].copy()
-
+    scenario_rows["policy_key"] = scenario_rows["policy"].astype(str).str.lower()
     policy_labels = {
-        "no_action": "No promotion (keep the budget)",
-        "random_uniform_5pct": "Choose households at random (5% offer)",
-        "forecast_value_5pct": "Offer to highest forecast-sales households (5%)",
-        "rfm_priority_5pct": "Prioritise recent and frequent shoppers (5%)",
-        "scenario_milp": "Optimiser's recommended offer plan",
-        "no action": "No promotion (keep the budget)",
-        "random 5%": "Choose households at random (5% offer)",
-        "forecast-value 5%": "Offer to highest forecast-sales households (5%)",
-        "rfm-priority 5%": "Prioritise recent and frequent shoppers (5%)",
-        "scenario milp": "Optimiser's recommended offer plan",
+        "no_action": "Do not offer a promotion",
+        "no action": "Do not offer a promotion",
+        "random_uniform_5pct": "Choose households at random (5% discount)",
+        "random 5%": "Choose households at random (5% discount)",
+        "forecast_value_5pct": "Prioritise highest forecast-sales households (5% discount)",
+        "forecast-value 5%": "Prioritise highest forecast-sales households (5% discount)",
+        "rfm_priority_5pct": "Prioritise recent and frequent shoppers (5% discount)",
+        "rfm-priority 5%": "Prioritise recent and frequent shoppers (5% discount)",
+        "scenario_milp": "Optimizer's recommended plan",
+        "scenario milp": "Optimizer's recommended plan",
     }
     scenario_rows["Strategy"] = (
-        scenario_rows["policy"].astype(str).str.lower().map(policy_labels)
+        scenario_rows["policy_key"].map(policy_labels)
         .fillna(scenario_rows["policy"].astype(str))
     )
+    optimizer_row = scenario_rows.loc[
+        scenario_rows["policy_key"].isin(["scenario_milp", "scenario milp"])
+    ]
+    recommended_contacts = int(optimizer_row["contacts"].iloc[0]) if not optimizer_row.empty else 0
+    recommended_contribution = (
+        float(optimizer_row[contribution_col].iloc[0])
+        if not optimizer_row.empty and contribution_col in optimizer_row.columns else 0.0
+    )
+    recommended_spend = (
+        float(optimizer_row["promo_spend"].iloc[0])
+        if not optimizer_row.empty and "promo_spend" in optimizer_row.columns else 0.0
+    )
 
-    display_policy_cols = ["Strategy"]
-    policy_rename = {
-        "contacts": "Households contacted",
-        "promo_spend": "Estimated promotion cost (dataset units)",
+    o1, o2, o3 = st.columns(3)
+    o1.metric("Households to contact", f"{recommended_contacts:,}")
+    o2.metric("Estimated promotion spend", number(recommended_spend))
+    o3.metric("Estimated extra contribution", number(recommended_contribution))
+    if recommended_contacts == 0:
+        st.success(
+            f"Current recommendation: do not send a promotion under the {chosen_scenario.lower()} "
+            "assumptions. The model estimates that every available offer would produce zero or "
+            "negative extra contribution after assumed costs."
+        )
+    else:
+        st.info(
+            f"Current recommendation: contact {recommended_contacts:,} households under the "
+            f"{chosen_scenario.lower()} assumptions. This is a simulated allocation, not a live campaign list."
+        )
+
+    st.markdown("#### Compare the available strategies")
+    comparison_cols = ["Strategy"]
+    rename_policy_cols = {
+        "contacts": "Households to contact",
+        "promo_spend": "Estimated promotion spend (dataset units)",
         "budget_utilization": "Share of budget used",
         "expected_incremental_contribution_scenario": "Estimated extra contribution (dataset units)",
         "contribution": "Estimated extra contribution (dataset units)",
     }
-    for col in policy_rename:
-        if col in scenario_rows.columns and col not in display_policy_cols:
-            display_policy_cols.append(col)
-    policy_display = scenario_rows[display_policy_cols].rename(columns=policy_rename)
-    if "Share of budget used" in policy_display.columns:
-        policy_display["Share of budget used"] = (
-            pd.to_numeric(policy_display["Share of budget used"], errors="coerce") * 100
+    for col in rename_policy_cols:
+        if col in scenario_rows.columns:
+            comparison_cols.append(col)
+    comparison = scenario_rows[comparison_cols].rename(columns=rename_policy_cols)
+    if "Share of budget used" in comparison.columns:
+        comparison["Share of budget used"] = (
+            pd.to_numeric(comparison["Share of budget used"], errors="coerce") * 100
         ).round(1)
-        policy_display = policy_display.rename(columns={"Share of budget used": "Budget used (%)"})
-    st.dataframe(policy_display, hide_index=True, use_container_width=True)
+        comparison = comparison.rename(columns={"Share of budget used": "Budget used (%)"})
+    st.dataframe(comparison, hide_index=True, use_container_width=True)
     if contribution_col in scenario_rows.columns:
         policy_chart = scenario_rows[["Strategy", contribution_col]].copy().set_index("Strategy")
         policy_chart = policy_chart.rename(columns={
@@ -587,156 +683,119 @@ with tab_decisions:
         })
         st.bar_chart(policy_chart)
 
-    a, b, c = st.columns(3)
-    a.metric(
-        "Maximum promotion budget",
-        number(constraints["budget_cap_dataset_units"]),
-        help="A model constraint equal to 3% of forecast retailer sales in the eligible decision group.",
-    )
-    b.metric(
-        "Maximum households to contact",
-        f"{int(constraints['contact_cap']):,}",
-        help="The model cannot contact more than 20% of the positive-forecast group.",
-    )
-    c.metric(
-        "Budget set aside",
-        f"{constraints['budget_share_of_forecast_receipts_pct']:.1f}%",
-        help="The budget cap is set as a share of forecast retailer sales; it is not actual company-approved budget.",
+    st.markdown("#### What limits does the optimizer respect?")
+    q1, q2 = st.columns(2)
+    q1.metric("Maximum promotion budget", number(constraints["budget_cap_dataset_units"]))
+    q2.metric("Maximum households to contact", f"{int(constraints['contact_cap']):,}")
+    st.caption(
+        f"The budget is capped at {constraints['budget_share_of_forecast_receipts_pct']:.1f}% "
+        "of forecast retailer sales in the eligible group. The contact limit is 20% of that group. "
+        "These are model constraints, not company-approved budget settings."
     )
 
-    st.markdown("### What would need to change for a promotion to pay off?")
+    st.markdown("#### When might a promotion become worthwhile?")
     st.write(
-        "The chart tests increasingly strong customer-response assumptions. It asks: "
-        "if promotions generated more additional sales than currently assumed, when would "
-        "the estimated benefit first exceed the estimated costs?"
+        "The next chart increases the assumed customer response step by step. It shows the first "
+        "tested response level at which the optimizer finds a positive simulated result."
     )
     if "base_scenario_uplift_scale" in sensitivity.columns:
         scale_col = "base_scenario_uplift_scale"
         value_col = "expected_incremental_contribution_scenario"
+        contact_col = "selected_contacts"
+        spend_col = "promo_spend"
     else:
         scale_col = "uplift_multiplier"
         value_col = "contribution"
-    sensitivity_display = sensitivity.copy()
-    sensitivity_display = sensitivity_display.rename(columns={
-        scale_col: "Customer response assumption (multiple)",
-        "selected_contacts": "Households selected",
-        "contacts": "Households selected",
+        contact_col = "contacts"
+        spend_col = "spend"
+    sensitivity_view = sensitivity.copy()
+    sensitivity_view = sensitivity_view.rename(columns={
+        scale_col: "Assumed customer response (multiple of base)",
+        contact_col: "Households selected",
         value_col: "Estimated extra contribution (dataset units)",
-        "contribution": "Estimated extra contribution (dataset units)",
-        "promo_spend": "Estimated promotion cost (dataset units)",
-        "spend": "Estimated promotion cost (dataset units)",
+        spend_col: "Estimated promotion spend (dataset units)",
     })
     st.line_chart(
-        sensitivity_display.set_index("Customer response assumption (multiple)")[
+        sensitivity_view.set_index("Assumed customer response (multiple of base)")[
             ["Estimated extra contribution (dataset units)"]
         ]
     )
-    st.dataframe(sensitivity_display, hide_index=True, use_container_width=True)
+    st.dataframe(sensitivity_view, hide_index=True, use_container_width=True)
     st.caption(
-        "A 4× point means four times the response curve assumed in the base case. "
-        "It is a sensitivity test, not an observed customer response or a measured treatment effect."
+        "For example, 4× means four times the response curve used in the base assumptions. "
+        "It is a what-if test, not evidence that real customers will respond at that level."
     )
 
-    st.markdown("### How much extra response is needed to break even?")
-    st.write(
-        "Break-even is the response level at which the estimated benefit and estimated cost of "
-        "an offer are equal. The multiplier is measured relative to the response assumptions "
-        "already entered into this research scenario."
-    )
-    break_even_display = break_even.copy()
-    if "median_required_uplift_multiplier" in break_even_display.columns:
+    st.markdown("#### How much customer response is needed to break even?")
+    if "median_required_uplift_multiplier" in break_even.columns:
         median_col = "median_required_uplift_multiplier"
     else:
         median_col = "break_even_uplift_multiplier_median"
-    break_even_display["Customer group"] = (
-        break_even_display["segment"].astype(str).str.lower().map({
+    break_even_view = break_even.copy()
+    break_even_view["Customer group"] = (
+        break_even_view["segment"].astype(str).str.lower().map({
             "high": "Highest forecast-sales group",
             "medium": "Middle forecast-sales group",
             "low": "Lowest forecast-sales group",
-        }).fillna(break_even_display["segment"].astype(str))
+        }).fillna(break_even_view["segment"].astype(str))
     )
-    break_even_cols = ["Customer group", "offer_depth", median_col]
-    break_even_display = break_even_display[break_even_cols].rename(columns={
-        "offer_depth": "Discount offered",
-        median_col: "Response multiple needed to break even",
-    })
-    if "Discount offered" in break_even_display.columns:
-        break_even_display["Discount offered"] = break_even_display["Discount offered"].apply(
-            lambda value: f"{float(value):.0%}" if isinstance(value, (int, float)) else str(value)
-        )
-    st.dataframe(break_even_display, hide_index=True, use_container_width=True)
-
-    stability = data.get("decision_stability")
-    if stability is not None and not stability.empty:
-        with st.expander("Why does the dashboard show that the optimiser selected no households?"):
-            st.write(
-                "Under the current conservative, base and optimistic assumptions, every available "
-                "offer has an estimated contribution of zero or less after assumed costs. The "
-                "optimiser therefore chooses no promotion. Empty selections are not evidence that "
-                "real-world promotions never work."
-            )
-    st.success(
-        "Current result: the optimiser recommends keeping the budget unspent under all three "
-        "standard assumption settings. A positive simulated result first appears at 4× the base "
-        "response assumption. This is a scenario result, not a real campaign forecast."
+    break_even_view = break_even_view[["Customer group", "offer_depth", median_col]].rename(
+        columns={
+            "offer_depth": "Discount offered",
+            median_col: "Response multiple needed to break even",
+        }
+    )
+    break_even_view["Discount offered"] = break_even_view["Discount offered"].apply(
+        lambda value: f"{float(value):.0%}" if isinstance(value, (int, float)) else str(value)
+    )
+    st.dataframe(break_even_view, hide_index=True, use_container_width=True)
+    st.caption(
+        "A break-even multiple is measured against the response assumptions already built into "
+        "the scenario. It is not a forecast of actual campaign performance."
     )
 
 with tab_method:
-    st.markdown("### Where the information comes from")
-    provenance = data["provenance"]
-    row_count = int(provenance.get("phase2e_transaction_rows", 2595732))
-    cutoff = int(provenance.get("development_day_cutoff_inclusive", 604))
-    horizon = int(provenance.get("forecast_horizon_day_index_units", 107))
-    holdout_start = int(snapshot["provenance"]["holdout_day_start"])
-    holdout_end = int(snapshot["provenance"]["holdout_day_end"])
+    st.markdown("### How the analysis works")
     st.write(
-        f"The analysis uses {row_count:,} eligible source transaction rows. "
-        f"Model development uses history through DAY {cutoff}. The forecast covers "
-        f"{horizon} sequential DAY-index units."
+        "The project uses historical retail transactions to estimate repeat shopping, forecast "
+        "retailer receipts, summarise product sales and test constrained promotion decisions."
     )
-    st.write(
-        f"The forecast was checked once on the later historical period, DAY {holdout_start}–{holdout_end}. "
-        "That test period was kept separate from model development."
-    )
-
-    st.markdown("### Simple explanation of the modelling")
-    with st.expander("How does the repeat-purchase forecast work?"):
+    with st.expander("How is future shopping frequency estimated?"):
         st.write(
-            "The BG/NBD statistical model uses how often a household bought, how recently it "
-            "bought and how long it has been observed to estimate future purchase days."
+            "A BG/NBD repeat-purchase model uses how often a household has shopped, how recently "
+            "it shopped and how long it has been observed. It estimates expected future shopping days."
         )
-    with st.expander("How are future sales estimated?"):
+    with st.expander("How are future retailer sales estimated?"):
         st.write(
-            "For each household, the project combines its historical purchase rate with its "
-            "average eligible receipts per purchase day. The result is an estimate of retailer "
-            "receipts over the forecast horizon—not lifetime value or profit."
+            "The system combines each household's historical shopping rate with its average "
+            "eligible retailer receipts per shopping day. That gives an estimate of retailer "
+            "receipts across the forecast horizon. It is not customer lifetime profit."
         )
-    with st.expander("How does the promotion optimiser work?"):
+    with st.expander("How does the promotion optimizer choose?"):
         st.write(
-            "It tests available discount levels and chooses the combination with the highest "
-            "estimated extra contribution, while staying within the promotion budget and "
-            "household contact limit. It can choose no action."
+            "It compares possible offers for each eligible household, then selects the combination "
+            "with the highest estimated extra contribution while respecting a total spending limit "
+            "and a maximum number of households to contact. It can decide that no offer is worthwhile."
         )
-    with st.expander("What do the forecast error measures mean?"):
+    with st.expander("What do the accuracy measures mean?"):
         st.write(
-            "Average error (MAE) is the typical absolute gap between a forecast and the actual "
-            "result. RMSE gives greater weight to large errors. Weighted percentage error (WAPE) "
-            "shows the total absolute error relative to the total actual amount. Lower values "
-            "are better for all three."
+            "Average error is the average size of the forecast miss. Weighted error compares the "
+            "sum of forecast misses with the total actual result. Lower values indicate closer forecasts."
         )
 
-    st.markdown("### What this dashboard cannot tell you")
+    st.markdown("### Important limitations")
     st.markdown(
         """
-        - It does not calculate verified customer lifetime profit or product gross margin.
-        - It does not know the retailer's complete cost of goods, fulfilment, payment or service costs.
-        - It has not measured the causal effect of a discount on customer behaviour.
-        - It cannot guarantee future sales, campaign returns or business outcomes.
-        - It does not display household identities, individual predictions or offer assignments.
+        - Forecast receipts are not customer spend, gross margin or lifetime profit.
+        - The final test period showed a 7.68% underprediction of aggregate retailer receipts.
+        - Product rankings use sales, not product profitability.
+        - Promotion response, margins, discounts and campaign costs are illustrative assumptions.
+        - No randomised campaign has been used to estimate causal promotion effects.
+        - The dashboard shows aggregated results only, never household identities or individual offer assignments.
         """
     )
-    st.markdown("### Research records")
-    st.markdown(f"- [Phase 4B forecast test]({PHASE4B_RUN_URL})")
-    st.markdown(f"- [Phase 8 analysis run]({PHASE8_RUN_URL})")
-    st.markdown("[Project source and technical reports](https://github.com/Harshithpatali/PROFITMATH-AI)")
+    st.caption(
+        "All monetary values are displayed in the source dataset's units. The source does not establish "
+        "a currency label or a complete retailer cost ledger."
+    )
 
