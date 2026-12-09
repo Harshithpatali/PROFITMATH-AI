@@ -84,16 +84,30 @@ def read_csv_archive(path: Path) -> pd.DataFrame:
 
 
 def read_upc_file(path: Path) -> tuple[pd.DataFrame, dict]:
-    frame = pd.read_csv(path, dtype="string", low_memory=False)
+    frame = None
+    selected_encoding = None
+    decode_errors = {}
+    for encoding in ["utf-8-sig", "cp1252", "latin-1"]:
+        try:
+            frame = pd.read_csv(path, dtype="string", low_memory=False, encoding=encoding)
+            selected_encoding = encoding
+            break
+        except UnicodeDecodeError as error:
+            decode_errors[encoding] = str(error)
+    if frame is None:
+        raise UnicodeError(f"{path.name}: unable to decode UPC file with supported CSV encodings")
     frame = normalize_columns(frame)
     if "upc" not in frame.columns:
         raise ValueError(f"{path.name}: UPC file has no UPC field")
-    frame["upc"] = frame["upc"].astype("string").str.strip()
+    frame["upc"] = frame["upc"].astype("string").str.strip().str.replace(r"\\.0$", "", regex=True)
     diagnostics = {
         "rows": int(len(frame)),
         "unique_upcs": int(frame["upc"].nunique()),
         "duplicate_upc_rows": int(frame["upc"].duplicated(keep=False).sum()),
         "columns": list(frame.columns),
+        "encoding": selected_encoding,
+        "utf8_decode_required_fallback": selected_encoding != "utf-8-sig",
+        "decode_errors": decode_errors,
     }
     return frame, diagnostics
 
