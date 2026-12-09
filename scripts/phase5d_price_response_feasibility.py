@@ -52,7 +52,7 @@ def run(source: Path, out: Path, memory_limit: str = "4GB", threads: int = 2) ->
         try_cast(t.non_loyalty_card_price_candidate_weighted AS DOUBLE) discounted_price
       FROM tx t JOIN ranked_days d ON try_cast(t.day_index AS BIGINT)=d.day_index
       WHERE d.day_rank<=?""", [end_rank])
-    base = con.execute("""SELECT count(*) rows,count(DISTINCT PRODUCT_ID) products,
+    base = con.execute("""SELECT count(*) panel_rows,count(DISTINCT PRODUCT_ID) products,
       count(DISTINCT STORE_ID) stores,count(DISTINCT day_index) day_indices,
       count(DISTINCT PRODUCT_ID||'|'||STORE_ID) product_store_pairs,
       min(day_index) first_day_index,max(day_index) last_day_index,
@@ -145,7 +145,7 @@ def run(source: Path, out: Path, memory_limit: str = "4GB", threads: int = 2) ->
     con.execute(f"""COPY(SELECT * FROM pair_support ORDER BY PRODUCT_ID,STORE_ID)
       TO {q(support_path)} (HEADER,DELIMITER ',')""")
     def records(obj):
-        return {k: (None if v is None or (isinstance(v,float) and not math.isfinite(v)) else (int(v) if k in {"rows","products","stores","day_indices","product_store_pairs","source_transaction_rows","eligible_rows","disagreement_rows","eligible_pairs","same_price_rows","pairs","pairs_5plus_days","pairs_10plus_days","pairs_30plus_days","pairs_regular_price_varies","pairs_discounted_price_varies","regular_varies_10plus","discounted_varies_10plus","pairs_with_2plus_rows","pairs_with_10plus_rows","lead_comparison_rows"} else float(v))) for k,v in obj.items()}
+        return {k: (None if v is None or (isinstance(v,float) and not math.isfinite(v)) else (int(v) if k in {"panel_rows","products","stores","day_indices","product_store_pairs","source_transaction_rows","eligible_rows","disagreement_rows","eligible_pairs","same_price_rows","pairs","pairs_5plus_days","pairs_10plus_days","pairs_30plus_days","pairs_regular_price_varies","pairs_discounted_price_varies","regular_varies_10plus","discounted_varies_10plus","pairs_with_2plus_rows","pairs_with_10plus_rows","lead_comparison_rows"} else float(v))) for k,v in obj.items()}
     base, support, candidate, demeaned, two_way, lead, variation = [records(x) for x in (base,support,candidate,demeaned,two_way,lead,variation)]
     findings = {
       "price_variation": "Within-pair price variation is present for some product-store histories, but support is highly sparse and does not establish exogenous variation.",
