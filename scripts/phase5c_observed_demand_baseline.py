@@ -22,7 +22,25 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
     required={"PRODUCT_ID","STORE_ID","DAY","household_key","quantity_numeric","sales_value_numeric","product_analytical_class","within_product_unit_demand_eligible","loyalty_card_price_formula_candidate","non_loyalty_card_price_formula_candidate"}
     if required-cols:
         raise ValueError("Missing Phase 2E fields: "+", ".join(sorted(required-cols)))
-    con.execute("""CREATE TABLE day_panel AS
+    con.execute("""CREATE TABLE ranked_days AS
+      SELECT day_index,row_number() OVER(ORDER BY day_index) day_rank
+      FROM(
+        SELECT DISTINCT try_cast(DAY AS BIGINT) day_index
+        FROM tx
+        WHERE within_product_unit_demand_eligible AND quantity_numeric>0
+          AND nullif(trim(PRODUCT_ID),'') IS NOT NULL
+          AND nullif(trim(STORE_ID),'') IS NOT NULL
+          AND try_cast(DAY AS BIGINT) IS NOT NULL
+      )""")
+    n=int(con.execute("SELECT count(*) FROM ranked_days").fetchone()[0])
+    if n<40:
+        raise ValueError("Fewer than 40 observed DAY indices; chronological study cannot proceed")
+    c1=max(7,int(math.floor(n*.70)))
+    c2=max(c1+1,int(math.floor(n*.775)))
+    h=max(1,int(math.floor(n*.075)))
+    cutoffs=con.execute("SELECT max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?) FROM ranked_days",[c1,c2,int(math.floor(n*.85))]).fetchone()
+    validation_end=int(cutoffs[2])
+    con.execute(f"""CREATE TABLE day_panel AS
       SELECT PRODUCT_ID, STORE_ID, try_cast(DAY AS BIGINT) day_index,
         sum(quantity_numeric) observed_purchase_day_quantity,
         count(*) source_transaction_rows,
@@ -36,18 +54,8 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
       FROM tx
       WHERE within_product_unit_demand_eligible AND quantity_numeric>0
         AND nullif(trim(PRODUCT_ID),'') IS NOT NULL AND nullif(trim(STORE_ID),'') IS NOT NULL
-        AND try_cast(DAY AS BIGINT) IS NOT NULL
+        AND try_cast(DAY AS BIGINT) IS NOT NULL AND try_cast(DAY AS BIGINT)<=${validation_end}
       GROUP BY PRODUCT_ID,STORE_ID,try_cast(DAY AS BIGINT)""")
-    con.execute("""CREATE TABLE ranked_days AS
-      SELECT day_index,row_number() OVER(ORDER BY day_index) day_rank
-      FROM(SELECT DISTINCT day_index FROM day_panel)""")
-    n=int(con.execute("SELECT count(*) FROM ranked_days").fetchone()[0])
-    if n<40:
-        raise ValueError("Fewer than 40 observed DAY indices; chronological study cannot proceed")
-    c1=max(7,int(math.floor(n*.70)))
-    c2=max(c1+1,int(math.floor(n*.775)))
-    h=max(1,int(math.floor(n*.075)))
-    cutoffs=con.execute("SELECT max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?) FROM ranked_days",[c1,c2,int(math.floor(n*.85))]).fetchone()
     con.execute("""CREATE TABLE scored AS
       WITH features AS (
         SELECT p.*,d.day_rank,
