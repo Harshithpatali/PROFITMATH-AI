@@ -89,3 +89,18 @@ The dashboard is organised around business questions rather than statistical ter
 - **How it works:** expandable explanations define the statistical and optimisation steps without requiring stakeholders to know the technical terms.
 
 The interface does not change the model, training data, selected thresholds or evaluation results. It changes only how the existing evidence is presented.
+
+
+## Forecast diagnostics, category forecasting and interactive optimization
+
+The updated dashboard reads nine aggregate Phase 8 objects, including `phase8_product_category_forecast.csv`. It also reads two aggregate-only Phase 4B rolling-origin diagnostics: calibration bins and uncertainty summaries. The dashboard explains that residual percentiles are historical error summaries, not guaranteed prediction intervals.
+
+When the restricted private optimization profile is present, the Optimization page exposes an interactive MILP form. Stakeholders can change the assumed response multiple, gross margin, variable cost, redemption, discount funding, campaign cost, budget share and contact cap. Submitting the form reruns the integer optimizer against the existing 2,489 identifier-free forecast profiles. Only aggregate outcomes and offer-depth counts are displayed.
+
+The private input is stored separately at `profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz`. It contains per-row forecast receipts, forecast segment and RFM priority but no household identifiers. It is not included in the public GitHub Actions artifact. The Streamlit object-storage key must have read access to this private object as well as the nine aggregate objects. Use a dedicated restricted read-only credential, not the GitHub workflow write credential.
+
+The dashboard also includes a controlled-promotion experiment design section and a sample-size calculator. It requires the user to enter measured baseline standard deviation and a business-selected MDE. It does not use assumed uplift to manufacture a sample-size recommendation.
+
+### Scope boundary
+
+Interactive optimization is a what-if decision tool over previously generated customer forecasts. It is not new-data live scoring, it does not estimate causal response, and it does not produce a campaign contact list. A public dashboard user cannot inspect household rows or assignments. New-household live scoring remains deferred until a real input-data contract and appropriate access controls are defined.
