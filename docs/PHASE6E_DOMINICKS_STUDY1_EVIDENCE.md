@@ -10,7 +10,7 @@ Hoch, Drèze and Purk (1994), *EDLP, Hi-Lo, and Margin Arithmetic*, Journal of M
 
 - All 86 Dominick's stores were involved.
 - Stores were randomly assigned to three pricing conditions on a **category-by-category** basis.
-- The assignment unit is therefore the store within category; it is not a customer, UPC, or store-week assignment.
+- The assignment unit is the store–category pair, with the assigned pricing condition held for the duration of that category's experiment; it is not a customer, UPC, or independently randomized store-week.
 - Control stores kept existing everyday non-promotional prices.
 - Hi-Lo stores received everyday price increases and EDLP stores received symmetric everyday price decreases around the control level, by a category-specific factor. Brand-relative price positions were preserved.
 - For cereal-RTE, the Study 1 table reports a 10% category-level price change. Relative to control, the paper reports Hi-Lo unit volume -1% and dollar profit +19%; EDLP unit volume +2% and dollar profit -29%.
@@ -24,6 +24,9 @@ These are published, aggregate design facts. The Cereal-RTE row's reported outco
 Abrams, Gui and Hortaçsu (2018), *Finding Exogenous Variation in Data*, states that Study 1 experiments occurred in selected categories during several weeks in 1992 and 1993. Its recovery exercise evaluates store-week-category labels over January 1992–December 1993 and notes that other pricing experiments occurred after the documented end of Study 1. It illustrates Cereals-RTE price histories for Store 86 and reports 93% experiment-period label recovery accuracy for Cereal-RTE.
 
 The paper describes recovered treatment components as latent price-regime labels; it does not publish a complete per-store assignment roster or an exact cereal-RTE experiment calendar in its paper text. Its documented-vs-predicted figure is a Store 86 illustration, not the source roster.
+
+Abrams et al.'s Table 2 reports 378 Cereals-RTE store-week observations within the documented experiment period, of which 352 were correctly recovered by their method (93%). This is an aggregate validation count, not a downloadable assignment roster and not a list of the exact cereal start/end weeks. Figure 1 shows documented and predicted labels for Store 86 only; it is a visual example rather than a complete assignment panel.
+
 
 ## What remains unavailable from the reviewed public documents
 

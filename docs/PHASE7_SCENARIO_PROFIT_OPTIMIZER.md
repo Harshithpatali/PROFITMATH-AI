@@ -40,6 +40,20 @@ The optimizer maximizes scenario contribution subject to at most one offer per c
 3. High-value heuristic: same offer to customers with the highest predicted base receipts within the same constraints.
 4. MILP optimized: choose no offer or one of the supported depths for each customer, maximizing assumed contribution.
 
+## Completed scenario-run result
+
+The completed run scored 2,489 repeat households using the rolling-origin-selected historical-rate × customer-mean receipt baseline. The decision population's forecast base receipts total 865,961.74 dataset monetary units. The budget cap was 25,978.85 units and the contact cap was 497 households.
+
+Under all three committed assumption sets, the MILP selected no offers. The fixed 5% offer benchmarks generated negative expected scenario contribution:
+
+| Scenario | Uniform 5% offer | High-value 5% heuristic | MILP allocation |
+|---|---:|---:|---:|
+| Conservative | -1,619.07 | -4,186.44 | 0.00 (no action) |
+| Base | -1,922.12 | -5,065.25 | 0.00 (no action) |
+| Optimistic | -2,089.86 | -5,156.46 | 0.00 (no action) |
+
+These are outputs of the illustrative assumptions, not observed or causal profit estimates. The no-action allocation is the optimizer's economically consistent choice under this parameter set. The result should prompt calibration of discount funding, baseline redemption, margin and response assumptions; it does not establish that real retailer promotions are unprofitable.
+
 ## Outputs
 
 - phase7_scenario_profit_summary.json

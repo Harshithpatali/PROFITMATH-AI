@@ -12,10 +12,10 @@ The repository combines customer purchase modelling, data-quality engineering, p
 |---|---|---|
 | Complete Journey acquisition and integrity | Source archive, checksums, schema and data-quality audits | Implemented |
 | Analytical data contract | Purpose-specific eligibility flags and Parquet views | Implemented |
-| Customer behaviour | Household purchase-day cohorts and BG/NBD validation against simple baselines | Implemented; one validation window |
-| Monetary customer value | Gamma-Gamma assumption screening and expected retailer-receipt forecasts | Implemented; rolling-origin validation outstanding |
+| Customer behaviour | Household purchase-day cohorts; BG/NBD and historical-rate baselines | Four-fold rolling-origin validation complete; BG/NBD slightly improves purchase-day MAE |
+| Monetary customer value | Gamma-Gamma assumption screening and retailer-receipt forecasts | Four-fold rolling-origin validation complete; historical-rate × customer-mean is the cross-fold receipt baseline; final holdout sealed |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
-| Dominick's experimental pricing | Official source acquisition, mixture-feasibility diagnostics and descriptive price-history change-window scan | Source/price-history diagnostics implemented; original assignment and exact experiment dates unverified |
+| Dominick's experimental pricing | Official source audit, mixture feasibility, price-history change windows and public Study 1 evidence audit | Descriptive evidence complete; original store–category roster and exact cereal experiment weeks remain unverified |
 | Incremental contribution-profit optimization | Scenario-based MILP allocation with no-action, uniform and high-value heuristic benchmarks | Implemented as an assumption-driven simulator; response uplift and costs are not empirically identified |
 | Stakeholder dashboard | No completed dashboard in this repository | Planned |
 
@@ -62,7 +62,7 @@ and monetary models    identification research
           Stakeholder reporting
 ```
 
-The final three stages are not yet complete. The architecture is a target workflow, not a claim that every box is implemented.
+Scenario economics and a constrained MILP allocator are now implemented, but their response and cost inputs are illustrative. A production decision product and stakeholder dashboard are not complete.
 
 ## Methodological guardrails
 
@@ -100,10 +100,10 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 
 ## Next completion gates
 
-1. Verify the Dominick's experimental assignment mechanism and exact test-period calendar from authoritative documentation; Phase 6D candidate windows are descriptive leads only.
-2. Add rolling-origin customer and monetary forecast evaluation.
-3. Estimate and report an experimental effect only if assignment reconstruction and the inference design pass review.
-4. Build a constrained profit simulator with explicit cost scenarios and compare it with no-action and simple heuristic baselines.
-5. Publish reproducible aggregate results and a stakeholder-facing dashboard only after the analytical outputs are validated.
+1. Recover the original Dominick's store–category assignment roster and exact cereal-RTE experiment weeks from an authoritative source; do not infer randomized labels from price history.
+2. Freeze the Phase 4B model and policy, then run one assessment on the sealed final 15% holdout.
+3. Replace Phase 7 illustrative cost and response assumptions with retailer-approved finance inputs and experimentally supported response evidence.
+4. Add policy-regret, sensitivity and subgroup robustness checks before describing the simulator as decision-ready.
+5. Publish a stakeholder-facing dashboard only after the analytical outputs are validated.
 
 **Current positioning:** an active retail decision-science research project with implemented data engineering, customer modelling and identification diagnostics—not yet a completed profit optimization product.

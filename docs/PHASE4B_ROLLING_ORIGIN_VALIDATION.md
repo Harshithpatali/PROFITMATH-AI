@@ -34,6 +34,23 @@ For each fold and model, report MAE, RMSE, signed mean error, actual and predict
 
 The best candidate from these rolling windows is a development selection only. The final 15% remains sealed for a single later assessment after model and policy freeze.
 
+## Results from the completed run
+
+The four-fold workflow completed successfully on the 2,595,732-row Phase 2E analytical contract. The final 15% remained sealed.
+
+| Target | Model | Folds | Mean fold MAE | Mean fold RMSE |
+|---|---|---:|---:|---:|
+| Purchase days | BG/NBD | 4 | 3.7566 | 5.6747 |
+| Purchase days | Historical rate | 4 | 3.8803 | 5.8441 |
+| Retailer receipts | Historical rate × customer mean | 4 | 150.2459 | 232.9109 |
+| Retailer receipts | BG/NBD × global mean | 4 | 213.2862 | 332.3165 |
+| Retailer receipts | Historical rate × global mean | 4 | 218.5837 | 336.9753 |
+| Retailer receipts | BG/NBD × Gamma-Gamma | 2 | 143.1876 | 226.7764 |
+
+BG/NBD had lower mean fold MAE than the historical-rate baseline for purchase days. For retailer receipts, historical-rate × customer-mean was the best candidate available in all four folds. Gamma-Gamma passed its fold-specific screen in only two folds, so its lower two-fold mean is not comparable and it was excluded from overall selection.
+
+These results select a development candidate only. They do not open the final holdout or establish lifetime profit.
+
 ## Outputs
 
 - phase4b_rolling_origin_summary.json

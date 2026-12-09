@@ -33,7 +33,7 @@ For monetary forecasts, test Gamma-Gamma assumptions and fit stability at each d
 
 ### 3. Gate the Dominick's experiment replication
 
-Phase 6E documents the public Study 1 design: category-specific randomization at the store level across 86 stores, Control/Hi-Lo/EDLP conditions, a 26-week pre-test baseline and tests lasting at least 16 weeks. The public documents reviewed do not provide the original per-store cereal allocation roster or exact cereal-RTE start/end weeks. These gates remain closed.
+Phase 6E documents the public Study 1 design: randomization at the store–category-pair level across the 86-store field experiment, Control/Hi-Lo/EDLP conditions, a 26-week pre-test baseline and tests lasting at least 16 weeks. Abrams et al. report 378 Cereals-RTE store-week observations and 352 correctly recovered labels (93%), but this is aggregate validation, not the original assignment roster. The exact cereal-RTE start/end weeks and full assignment panel remain unverified.
 
 Phase 6D scans 26-week pre/16-week post relative-price windows as descriptive candidates, enforcing 80% observed-week coverage in both windows. Candidate weeks are not treated as experiment dates. The store-week index is composition-sensitive and the SALE-blank subset is not a verified no-promotion sample.
 
@@ -51,11 +51,11 @@ Then assess pre-treatment balance and attrition/missing-price patterns. Estimate
 
 ### 4. Scenario-based profit allocation
 
-Phase 7 supplies a transparent MILP scenario allocator with no-action, uniform-offer, high-value heuristic and optimized policies. All response-uplift and cost values are explicit illustrative assumptions; the output is not causal uplift or verified actual profit. Replace the assumptions with retailer-approved finance inputs and experimentally supported response estimates before operational use.
+Phase 7 supplies a transparent MILP scenario allocator with no-action, uniform-offer, high-value heuristic and optimized policies. In the completed run, the optimizer selected no offers under conservative, base and optimistic assumptions because the fixed-offer benchmarks were negative in all three cases. All response-uplift and cost values are illustrative assumptions; the output is not causal uplift or verified actual profit. Replace the assumptions with retailer-approved finance inputs and experimentally supported response estimates before operational use.
 
-### 5. Build a transparent profit simulator before an optimizer
+### 5. Calibrate and validate scenario economics
 
-Keep observed measures separate from scenario inputs. Require explicit units and time basis for COGS, fulfilment, payment, service, returns, discount funding and campaign cost. Show low/base/high assumptions and sensitivity.
+The simulator exists, but its assumption file is illustrative. Replace gross-margin, fulfilment/payment/service/returns, discount-funding, redemption, campaign-cost and response-uplift inputs with documented retailer evidence. Add sensitivity analysis, policy regret and decision stability before using the optimizer operationally.
 
 Compare at least:
 - no action;
@@ -72,8 +72,8 @@ The interface should show data provenance, model version, validation window, bas
 ## Portfolio claims that are currently safe
 
 - Built a reproducible retail data acquisition and quality-audit workflow with checksums and private object storage.
-- Developed household purchase-day analytics and a BG/NBD repeat-purchase baseline evaluated on a chronological validation window.
-- Implemented monetary forecasting diagnostics while explicitly distinguishing retailer receipts from contribution profit.
+- Developed household purchase-day analytics and evaluated BG/NBD against historical-rate baselines over four expanding rolling-origin windows, with the final 15% sealed.
+- Implemented four-fold retailer-receipt forecast evaluation; selected historical-rate × customer-mean as the cross-fold development baseline while distinguishing receipts from contribution profit.
 - Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
 - Acquired and audited Dominick's source files, tested observed-price support, and screened candidate relative-price change windows; original treatment assignment, exact experiment dates and causal effects remain unverified.
 
