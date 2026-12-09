@@ -18,7 +18,8 @@ The Phase 1 acquisition workflow obtained the eight expected CSV tables from the
 
 - **Phase 1 — Acquisition and structural audit:** completed. Eight expected tables were present.
 - **Phase 2 — Deep audit and EDA:** completed; reports stored in private B2.\n- **Phase 2B — Global integrity investigation:** completed; duplicate keys and transaction anomalies quantified without modifying raw data.\n- **Phase 2C — Semantic validation:** completed; repeated promotional keys classified, transaction anomalies contextualized, and financial field definitions documented.\n- **Phase 2D — Source-level semantic investigation:** implemented; investigating conflict concentration and quantity semantics before modelling.\n- **Phase 2E — Analytical data contract:** implemented; creates purpose-specific row eligibility flags and Parquet views without modifying raw data. Customer receipts are kept distinct from CLV/profit, unit demand is restricted to within-product analysis, and promotion exposure remains blocked pending conflict and time-key resolution.
-- **Phase 3 — Customer behaviour and BG/NBD baseline:** implemented; descriptive household purchase-day patterns, 28-day index-based cohorts and a development-fit/validation-evaluated BG/NBD model. The final chronological holdout remains sealed; outputs describe retailer receipts and repeat purchasing, not lifetime profit.
+- **Phase 3 — Customer behaviour and BG/NBD baseline:** completed; descriptive household purchase-day patterns, 28-day index-based cohorts and a development-fit/validation-evaluated BG/NBD model. The final chronological holdout remains sealed; outputs describe retailer receipts and repeat purchasing, not lifetime profit.
+- **Phase 4 — Monetary customer value:** implemented; household purchase-day monetary observations, Gamma-Gamma assumption screening, zero-frequency handling, expected future retailer-receipt forecasts and validation baselines. The final chronological holdout remains sealed; no contribution-profit scenario is produced without documented cost assumptions.
 - **Causal, price-response and profit modelling:** not started; promotion exposure remains blocked and contribution profit requires defensible cost assumptions.
 
 ## Research engines (planned)
@@ -30,7 +31,7 @@ The Phase 1 acquisition workflow obtained the eight expected CSV tables from the
 
 ## Storage
 
-Backblaze B2 stores raw/source archives and earlier audit reports. Neon Object Storage stores Phase 3 derived customer-behaviour results.
+Backblaze B2 stores raw/source archives and earlier audit reports. Neon Object Storage stores derived Phase 3 customer-behaviour and Phase 4 monetary-value results.
 
 - Private bucket name is supplied through `BACKBLAZE_B2_BUCKET_NAME`.
 - Phase 1 raw archive prefix: `raw/complete-journey/phase1/`.
@@ -38,6 +39,7 @@ Backblaze B2 stores raw/source archives and earlier audit reports. Neon Object S
 - Use a standard application key restricted to the bucket with read/write access. Do not use the master application key.
 - Neon Phase 3 output bucket: `profitmath-ai-backup` (private).
 - Neon Phase 3 output prefix: `profitmath/complete-journey/phase3/`.
+- Neon Phase 4 output prefix: `profitmath/complete-journey/phase4/`.
 - GitHub Actions secrets for Neon S3-compatible storage: `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`.
 
 ## GitHub Actions secrets
@@ -82,3 +84,8 @@ The script does not drop, deduplicate or overwrite source records. Chunk-local d
 ## Research specification
 
 See [docs/RESEARCH_SPEC.md](docs/RESEARCH_SPEC.md) and [docs/EDA_PLAN.md](docs/EDA_PLAN.md).
+
+
+## Phase 4 — monetary customer value
+
+See [docs/PHASE4_MONETARY_VALUE.md](docs/PHASE4_MONETARY_VALUE.md). Run [Phase 4 — Monetary Customer Value and Expected Retailer Receipts](.github/workflows/phase4-monetary-value.yml) from GitHub Actions. It downloads the immutable Phase 2E analytical contract from private B2, builds development-only BG/NBD and conditional Gamma-Gamma candidate forecasts, compares monetary baselines on the next chronological validation window, and uploads derived outputs to private Neon Object Storage. `SALES_VALUE` remains retailer receipts—not verified customer-paid spend or profit. The final chronological holdout is not queried for customer-level data.
