@@ -33,10 +33,10 @@ jobs:
           pip install 'duckdb==1.2.2' boto3 kaggle
       - name: Download transaction source from the configured Kaggle mirror and Phase 5D reference
         env:
-          KAGGLE_USERNAME: \${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: \${{ secrets.KAGGLE_KEY }}
-          AWS_ACCESS_KEY_ID: \${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: \${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           test -n "$KAGGLE_USERNAME" || (echo "Missing KAGGLE_USERNAME secret" && exit 1)
           test -n "$KAGGLE_KEY" || (echo "Missing KAGGLE_KEY secret" && exit 1)
@@ -90,10 +90,10 @@ jobs:
           python scripts/phase5e_transaction_price_identification.py --input data/phase5e/transaction_data.csv --phase5d-summary data/phase5e/phase5d_price_response_feasibility.json --output-dir reports/phase5e --memory-limit 4GB --threads 2
       - name: Validate decision and upload outputs
         env:
-          AWS_ACCESS_KEY_ID: \${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: \${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
         run: |
           python - <<'PY'
           import json,os
