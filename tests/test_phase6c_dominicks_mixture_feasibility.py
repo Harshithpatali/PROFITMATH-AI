@@ -1,6 +1,8 @@
 import unittest
 import pandas as pd
-from scripts.phase6c_dominicks_mixture_feasibility import coordinate_screen, demean_zone_week_upc_log_prices
+from scripts.phase6c_dominicks_mixture_feasibility import (
+    coordinate_screen, demean_zone_week_upc_log_prices, movement_price_missingness
+)
 
 
 class MixtureFeasibilityTests(unittest.TestCase):
@@ -35,6 +37,21 @@ class MixtureFeasibilityTests(unittest.TestCase):
         self.assertGreater(summary["zones"][0]["top_k_complete_case_support"]["4"]["complete_store_weeks"], 0)
         self.assertTrue(store_weeks["observed_price_coordinates"].between(0,5).all())
 
+
+    def test_zero_movement_price_missingness_is_reported_separately(self):
+        frame = pd.DataFrame(
+            [(121, 0, None, 1, 1), (121, 0, 2.0, 1, 1),
+             (122, 4, 2.5, 1, 1), (122, 5, None, 1, 1),
+             (120, 0, None, 1, 1)],
+            columns=["week", "move", "price", "qu", "ok"]
+        )
+        result = movement_price_missingness(frame)
+        self.assertEqual(result["ok_rows_in_study_window"], 4)
+        self.assertEqual(result["zero_movement_rows"], 2)
+        self.assertEqual(result["zero_movement_rows_without_valid_price"], 1)
+        self.assertEqual(result["positive_movement_rows"], 2)
+        self.assertEqual(result["positive_movement_rows_without_valid_price"], 1)
+        self.assertFalse(result["missing_or_invalid_price_rows_equal_zero_movement_rows"])
 
     def test_price_coordinates_are_demeaned_within_zone_week_upc(self):
         frame = pd.DataFrame(
