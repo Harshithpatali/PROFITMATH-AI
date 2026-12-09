@@ -24,7 +24,7 @@ class DominicksSourceAuditTests(unittest.TestCase):
     def test_upc_master_legacy_encoding_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "upc.csv"
-            path.write_bytes("UPC,DESCRIPTION\\n001234567890,Crème soda\\n".encode("cp1252"))
+            path.write_bytes(b"UPC,DESCRIPTION\n001234567890,Cr\xe8me soda\n")
             frame, diagnostics = read_upc_file(path)
             self.assertEqual(str(frame.iloc[0]["upc"]), "001234567890")
             self.assertEqual(diagnostics["encoding"], "cp1252")
