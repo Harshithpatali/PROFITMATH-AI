@@ -419,6 +419,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
                sum(try_cast(SALES_VALUE AS DOUBLE)) AS retailer_receipts
         FROM tx
         WHERE customer_receipt_value_eligible = true
+          AND product_analytical_class = 'classified_merchandise'
           AND nullif(trim(household_key), '') IS NOT NULL
           AND try_cast(DAY AS BIGINT) <= {train_end_day}
         GROUP BY 1, 2
@@ -438,6 +439,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
                count(*) FILTER(WHERE within_product_unit_demand_eligible = true) AS unit_eligible_transactions
         FROM tx
         WHERE try_cast(DAY AS BIGINT) <= {train_end_day}
+          AND product_analytical_class = 'classified_merchandise'
         GROUP BY PRODUCT_ID
         HAVING count(*) FILTER(WHERE customer_receipt_value_eligible = true) > 0
         ORDER BY retailer_receipts DESC
@@ -446,12 +448,25 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     products["receipt_share_of_top_limit"] = products["retailer_receipts"] / products["retailer_receipts"].sum()
     products.to_csv(output_dir / "phase8_top_products_by_receipts.csv", index=False)
 
+    excluded_product_classes = connection.execute(f"""
+        SELECT product_analytical_class,
+               count(*) AS receipt_transactions,
+               count(DISTINCT household_key) AS households,
+               sum(try_cast(SALES_VALUE AS DOUBLE)) AS retailer_receipts
+        FROM tx
+        WHERE customer_receipt_value_eligible = true
+          AND product_analytical_class <> 'classified_merchandise'
+          AND try_cast(DAY AS BIGINT) <= {train_end_day}
+        GROUP BY product_analytical_class
+        ORDER BY retailer_receipts DESC
+    """).fetchdf()
     top_department = connection.execute(f"""
         WITH customer_department AS (
           SELECT household_key, DEPARTMENT,
                  sum(try_cast(SALES_VALUE AS DOUBLE)) AS department_receipts
           FROM tx
           WHERE customer_receipt_value_eligible = true
+            AND product_analytical_class = 'classified_merchandise'
             AND nullif(trim(household_key), '') IS NOT NULL
             AND try_cast(DAY AS BIGINT) <= {train_end_day}
           GROUP BY household_key, DEPARTMENT
@@ -678,8 +693,9 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
         "product_intelligence": {
             "category_rows": int(len(category)),
             "product_rows": int(len(products)),
-            "category_rank_basis": "Positive eligible SALES_VALUE retailer receipts",
-            "product_rank_basis": "Positive eligible SALES_VALUE retailer receipts",
+            "category_rank_basis": "Positive eligible SALES_VALUE retailer receipts for classified merchandise only",
+            "product_rank_basis": "Positive eligible SALES_VALUE retailer receipts for classified merchandise only",
+            "excluded_nonmerchandise_receipt_classes": json.loads(excluded_product_classes.to_json(orient="records")),
             "native_quantity_policy": "Quantity is retained only for rows flagged within_product_unit_demand_eligible and reported within each PRODUCT_ID; no cross-product unit comparison is made.",
             "top_categories_by_receipts": category_top,
             "top_products_by_receipts": product_top,
