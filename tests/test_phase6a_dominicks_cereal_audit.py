@@ -39,6 +39,7 @@ class DominicksCerealAuditTests(unittest.TestCase):
             upc.write_text("UPC,COM_CODE,NITEM,DESCRIP,SIZE,CASE\n100,1,1,TEST CEREAL,12 OZ,12\n",encoding="utf-8")
             result=run(movement_zip,upc,root/"out","1GB",1)
             self.assertEqual(result["phase"],"6A")
+            self.assertNotIn("expected_movement_observations",result["source"]["manual_reference"])
             self.assertEqual(result["movement_inventory"]["stores"],86)
             self.assertEqual(result["movement_inventory"]["weeks"],399)
             self.assertEqual(result["calendar"]["week_399_start"],"1997-05-01")
