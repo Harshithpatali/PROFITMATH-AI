@@ -78,3 +78,10 @@ The rolling-origin workflow now also writes two aggregate-only diagnostic files 
 These provide useful calibration and historical error-distribution diagnostics. They do **not** establish calibrated individual predictive intervals for the separate 107-index final horizon. The residual percentiles are not labelled as 90% or 95% predictive intervals. Calibration bins are aggregate summaries and are not individual customer exports.
 
 The extra diagnostics are generated from the expanding-window validation forecasts before the final sealed holdout. The holdout remains consumed and must not be reopened.
+
+
+## Output inventory and reproducibility manifest
+
+The current rolling-origin run publishes five analytical outputs (summary, fold metrics, paired MAE differences, calibration bins and forecast-error uncertainty) plus `phase4b_run_manifest.json`. The manifest records the source Parquet hash, workflow run/commit, analysis version, code/test hashes and output hashes.
+
+The new diagnostics are generated only from the four development folds. The write-once final holdout remains untouched.
