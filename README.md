@@ -14,11 +14,11 @@ The repository combines household purchase modelling, retailer-receipt forecasti
 | Analytical data contract | Purpose-specific eligibility flags and Parquet views | Implemented |
 | Customer behaviour | BG/NBD and historical-rate purchase-day forecasts | Four rolling-origin folds and one final holdout complete; BG/NBD modestly improved holdout MAE |
 | Customer monetary forecasting | Historical purchase-rate × customer mean daily receipts | Four rolling folds and one-time holdout complete; selected baseline beat global-mean alternatives but underpredicted holdout aggregate receipts by 7.68% |
-| Product intelligence | Classified-merchandise product/category receipt mix; customer-level product affinities kept private | Phase 8 analysis complete |
-| Scenario contribution decisions | Customer-level scenario economics and constrained MILP, benchmarked against no-action, random, forecast-value and RFM policies | Phase 8 analysis complete; no offers under current assumptions; break-even sensitivity included |
+| Product intelligence and forecasting | Classified-merchandise historical receipt mix plus category-level 107-index sales forecasts selected from two baselines using three development-only folds | Historical ranking and development-validated category forecast implemented; not an SKU/unit-demand forecast |
+| Scenario contribution decisions | Customer-level scenario economics and constrained MILP, benchmarked against no-action, random, forecast-value and RFM policies | Batch MILP completed; standard scenarios select no offers; interactive aggregate-only scenario re-optimization added |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
 | Dominick's experimental pricing | Official source audit, mixture feasibility, price-history change windows and public Study 1 evidence audit | Descriptive evidence complete; original store–category roster and exact cereal experiment weeks remain unverified |
-| Stakeholder dashboard | Streamlit research dashboard with aggregate snapshot, model evaluation, segment/product summaries and scenario policies | Implemented as a portfolio interface; local run instructions documented; not deployed or a live profit cockpit |
+| Stakeholder dashboard | Streamlit Cloud dashboard with forecast calibration diagnostics, category forecast, private-profile interactive MILP and experiment sample-size planning | Deployed by project owner; reads published results and supports scenario re-optimization, not new-customer live scoring or campaign execution |
 
 ## Phase 4B final holdout
 
@@ -39,10 +39,13 @@ Phase 8 connects the frozen forecasts to a customer-level decision engine and cl
 
 - **2,498** household profiles scored; **2,489** positive-forecast households formed the offer decision population.
 - Customer forecast terciles show the high tercile accounts for 71.13% of forecast retailer receipts (not profit).
-- Product/category rankings exclude gasoline/fuel and miscellaneous-sale classes; quantities are reported only within SKU where Phase 2E allows it.
+- Product/category rankings exclude gasoline/fuel and miscellaneous-sale classes; quantities are reported only within SKU where Phase 2E allows it. A new category-level forecast compares a trailing-28-index mean with a repeating seven-index baseline across three validation folds contained inside DAY ≤ 604.
 - Five policies are compared under a shared 3% forecast-receipt budget and 20% contact cap: no action, random 5%, forecast-value 5%, RFM 5% and a MILP choosing offer depth.
 - Conservative, base and optimistic MILP scenarios choose no offers under the current illustrative assumptions. The base-case sensitivity first produces a positive allocation at 4× the assumed response curve: 497 five-percent offers and 1,324.74 units of scenario contribution at 14,067.46 units of assumed spend.
 - The 4× result is a stress-test threshold, not an estimated causal response or observed company profit.
+- The dashboard can rerun the MILP with stakeholder-edited scenario assumptions using a separate restricted file containing forecast amounts, segments and RFM scores but no household identifiers; only aggregate results are shown.
+- Forecast calibration bins and rolling-validation residual distributions are published as aggregate diagnostics. Residual percentiles are not represented as predictive-interval guarantees.
+- A household-randomized promotion experiment design and sample-size calculator are documented. No experiment has yet been run.
 
 The Phase 4B receipt model's 7.68% aggregate underprediction and substantial household-level error carry into the decision layer. All financial and response inputs remain explicitly illustrative. Full results: [Phase 8 report](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md) · [successful Phase 8 workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302) · [aggregate artifact](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302/artifacts/16280688622).
 
@@ -55,7 +58,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The dashboard is organised around plain-English stakeholder questions: where forecast sales are expected to come from, which merchandise categories recorded the highest sales, and whether a promotion could be worth its cost under the current assumptions. It explains the customer-group chart, forecast errors, product rankings, scenario comparisons, sensitivity and break-even results without requiring the reader to know statistical modelling terminology. It reads published aggregate outputs from Neon Object Storage (bucket `profitmath-ai-backup`, prefix `profitmath/complete-journey/phase8/`) and falls back to the committed snapshot when storage is unavailable. It does not query household-level PostgreSQL tables, display customer IDs or individual predictions, or connect to campaign execution. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
+The dashboard is organised around plain-English stakeholder questions and now includes Forecast, Customer groups, Products and Optimization views. It compares model predictions with later historical outcomes, displays group-level calibration and historical error uncertainty, adds category sales forecasts, and lets stakeholders rerun the MILP with their own economic assumptions. Individual customer rows and optimization assignments are never displayed or downloaded. It does not execute campaigns or estimate causal promotion uplift. See [dashboard documentation](docs/PHASE8_DASHBOARD.md), [promotion experiment design](docs/PROMOTION_EXPERIMENT_DESIGN.md) and [dashboard CI](.github/workflows/phase8-dashboard-check.yml).
 
 ## Research tracks
 
@@ -108,4 +111,5 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Phase 7 — scenario-based profit allocation](docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md)
 - [Phase 8 — customer, product and profit decisions](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md)
 - [Phase 8 — Streamlit research dashboard](docs/PHASE8_DASHBOARD.md)
+- [Promotion experiment design and sample-size planning](docs/PROMOTION_EXPERIMENT_DESIGN.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
