@@ -39,7 +39,7 @@ Movement field names are normalized to lowercase. The data manual documents:
 
 Unit price is calculated as `PRICE / QU`. Retailer sales dollars are calculated as `PRICE × MOVE / QU`. Source gross-profit dollars are calculated as `sales_dollars × PROFIT / 100`. The gross-profit field is not fully loaded contribution profit; it does not establish fulfilment, payment, service, returns or other operating costs.
 
-Only `OK=1` records with finite nonnegative movement, positive bundle quantity and positive finite unit price, and a known store-zone mapping enter the price-support diagnostics. Rows with `MOVE=0` remain valid observed zero-movement records where the source includes them; a missing store–UPC–week row is not filled or labelled zero.
+Store activity screening uses all `OK=1` records with finite nonnegative movement and a known store-zone mapping, including `MOVE=0` rows whose price is missing. Price-support diagnostics use the subset with positive bundle quantity and positive finite unit price. This separation prevents zero-movement rows with absent prices from being dropped when calculating store inactivity. A missing store–UPC–week row is not filled or labelled zero.
 
 The audit reports duplicate `STORE × UPC × WEEK` keys rather than deduplicating them. It also reports rows excluded by the OK flag, missing/nonpositive prices, negative/zero/missing movement, unmapped stores, unique stores, UPCs and weeks, and whether full-precision hexadecimal fields are available.
 
@@ -52,11 +52,12 @@ For each category:
 1. Aggregate category movement by store-week.
 2. Calculate each store's inactive share as the proportion of observed weeks in its zone during which category movement is zero.
 3. Flag a store as activity-eligible when its inactive share is no greater than 15%.
-4. Exclude zones with three or fewer observed stores.
-5. For each zone-week-UPC, calculate the maximum-to-minimum observed unit-price ratio across stores.
+4. Exclude zones with three or fewer observed stores from the mixture and price-coordinate screens.
+5. For each retained zone-week-UPC, calculate the maximum-to-minimum observed unit-price ratio across stores.
 6. Retain a zone-UPC price coordinate if its maximum between-store price spread exceeds 3% in at least one week.
+7. Measure the observed-versus-expected store-week × eligible-UPC price-coordinate coverage. This establishes whether the resulting vector matrix is sufficiently complete for a faithful mixture-model implementation.
 
-These calculations follow the sample restrictions and price-coordinate screen described in Abrams, Gui and Hortaçsu (2018). They are a reproducible support audit; they do not yet construct the wide store-week price matrix or fit the nonparametric mixture.
+These calculations follow the sample restrictions and price-coordinate screen described in Abrams, Gui and Hortaçsu (2018). They are a reproducible support audit; the matrix coverage diagnostic quantifies sparsity but Phase 6B does not impute missing prices or fit the nonparametric mixture.
 
 ## Assignment reconstruction boundary
 
