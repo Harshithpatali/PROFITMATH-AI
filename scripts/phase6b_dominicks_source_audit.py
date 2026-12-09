@@ -232,20 +232,22 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
         how="inner",
         validate="many_to_many",
     ).merge(eligible_keys, on=["zone", "store", "week"], how="inner", validate="many_to_one")
+    observed_cells_frame = observed_cells_frame.drop_duplicates(["zone", "store", "week", "upc"])
     cell_counts = (
         observed_cells_frame.groupby(["zone", "store", "week"], observed=True)["upc"]
         .nunique()
         .rename("observed_price_coordinates")
         .reset_index()
     )
+    cell_counts["expected_price_coordinates"] = cell_counts["zone"].map(zone_upc_counts).fillna(0).astype(int)
+    cell_counts["complete_store_week"] = cell_counts["observed_price_coordinates"].eq(cell_counts["expected_price_coordinates"])
     zone_expected = eligible_store_weeks.groupby("zone", observed=True).agg(
         eligible_store_weeks=("week", "size"),
         eligible_upcs=("eligible_upcs_in_zone", "first"),
     ).reset_index()
     zone_observed = observed_cells_frame.groupby("zone", observed=True).size().rename("observed_cells").reset_index()
     zone_complete = cell_counts.groupby("zone", observed=True).agg(
-        complete_store_weeks=("observed_price_coordinates", lambda values: int(values.eq(int(values.max())).sum())),
-        max_observed_coordinates=("observed_price_coordinates", "max"),
+        complete_store_weeks=("complete_store_week", "sum"),
     ).reset_index()
     matrix_support = zone_expected.merge(zone_observed, on="zone", how="left").merge(zone_complete, on="zone", how="left")
     matrix_support["observed_cells"] = matrix_support["observed_cells"].fillna(0).astype(int)
@@ -256,7 +258,7 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
         np.nan,
     )
     matrix_support["complete_store_weeks"] = matrix_support["complete_store_weeks"].fillna(0).astype(int)
-    matrix_support = matrix_support.drop(columns=["max_observed_coordinates"])
+    matrix_support = matrix_support.drop(columns=[])
     return store_activity, eligible_upcs, matrix_support
 
 
