@@ -37,8 +37,10 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"CREATE VIEW upc_raw AS SELECT * FROM read_csv_auto({q(upc_csv)},header=true,sample_size=-1)")
     mc={r[0].lower():r[0] for r in con.execute("DESCRIBE mv_raw").fetchall()}
     uc={r[0].lower():r[0] for r in con.execute("DESCRIBE upc_raw").fetchall()}
-    required={"store","upc","week","move","price","qty","profit","sale","ok"}
+    required={"store","upc","week","move","price","profit","sale","ok"}
     if required-set(mc): raise ValueError("Movement schema missing: "+", ".join(sorted(required-set(mc))))
+    quantity_key = "qu" if "qu" in mc else ("qty" if "qty" in mc else None)
+    if quantity_key is None: raise ValueError("Movement schema missing bundle-quantity field QU (or legacy QTY)")
     if "upc" not in uc: raise ValueError("UPC descriptor file has no UPC key")
     def col(d,k): return '"'+d[k].replace('"','""')+'"'
     extra=[f"u.{col(uc,k)} AS {k}" for k in ["com_code","commodity","nitem","descrip","description","size","case"] if k in uc]
@@ -49,7 +51,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
       try_cast({col(mc,'week')} AS INTEGER) week,
       try_cast({col(mc,'move')} AS DOUBLE) move,
       try_cast({col(mc,'price')} AS DOUBLE) price,
-      try_cast({col(mc,'qty')} AS DOUBLE) qty,
+      try_cast({col(mc,quantity_key)} AS DOUBLE) qty,
       try_cast({col(mc,'profit')} AS DOUBLE) profit,
       nullif(trim(cast({col(mc,'sale')} AS VARCHAR)),'') sale_code,
       try_cast({col(mc,'ok')} AS INTEGER) ok
