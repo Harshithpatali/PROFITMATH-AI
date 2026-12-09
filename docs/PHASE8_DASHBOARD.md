@@ -2,105 +2,76 @@
 
 ## Purpose
 
-The Streamlit application in app.py is the public, aggregate-only research interface for Phase 4B and Phase 8. It is designed to deploy directly from this repository to Streamlit Community Cloud. It does not require FastAPI, a separate backend service or a frontend build step.
+The Streamlit application in `app.py` is the public, aggregate-only interface for the forecasting and decision-support research. It deploys directly through Streamlit Community Cloud and does not require FastAPI or a separate application server.
 
-The default data source is **Neon Object Storage**. The app reads the eight published Phase 8 aggregate objects from the same bucket and prefix used by the Phase 8 GitHub Actions workflow:
+The dashboard reads **ten published Phase 8 objects** from object storage: nine analytical aggregate outputs (including the category forecast) plus a reproducibility manifest. It also reads two Phase 4B development-only diagnostic files: rolling-origin calibration bins and forecast-error summaries.
 
-- Bucket: profitmath-ai-backup
-- Prefix: profitmath/complete-journey/phase8/
+The private optimization profiles are stored separately at `profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz`. They contain only `forecast_receipts` and `segment`, no household identifiers, and are excluded from the public GitHub Actions artifact. A dedicated restricted read-only credential must be able to read this object as well as the aggregate/diagnostic files.
 
-It reads only these named aggregate files: phase8_summary.json, customer segment summary, product/category intelligence, top products, scenario-policy comparison, decision stability, uplift sensitivity and break-even uplift. The Phase 4B holdout summary is read from the committed aggregate snapshot. No household-level PostgreSQL tables, household identifiers, individual predictions or offer assignments are read.
-
-If Neon credentials are not configured or storage is temporarily unavailable, the app falls back to the committed aggregate snapshot at data/reference/phase8_dashboard_snapshot.json.
+If published results or diagnostics are not configured, the app uses the committed aggregate backup where available. New category forecasts and interactive optimization require the updated analysis pipeline to have run successfully and published its outputs.
 
 ## Streamlit Cloud Secrets
 
-In Streamlit Community Cloud, open the app's **Settings → Secrets** and add the four top-level Neon Object Storage variables below. A copyable placeholder file is provided at .streamlit/secrets.toml.example.
+In Streamlit Community Cloud, open the app's **Settings → Secrets** and add the four top-level object-storage credentials. A copyable placeholder is provided at `.streamlit/secrets.toml.example`.
 
 ```toml
 AWS_ENDPOINT_URL_S3 = "https://<your-branch-storage-endpoint>"
-AWS_ACCESS_KEY_ID = "nak_live_REPLACE_ME"
-AWS_SECRET_ACCESS_KEY = "nsk_live_REPLACE_ME"
-AWS_REGION = "us-east-2"
+AWS_ACCESS_KEY_ID = "YOUR_READ_ONLY_STORAGE_KEY_ID"
+AWS_SECRET_ACCESS_KEY = "YOUR_READ_ONLY_STORAGE_SECRET"
+AWS_REGION = "YOUR_BRANCH_REGION"
 ```
 
-Use the exact S3 endpoint and region shown by Neon Console → Connect → Storage. The endpoint and credentials must belong to the **same Neon branch** that contains the profitmath-ai-backup bucket and Phase 8 objects.
+Use a credential with read-only access to:
+- `profitmath/complete-journey/phase8/*`
+- `profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz`
+- `profitmath/complete-journey/phase4b/phase4b_rolling_origin_calibration.csv`
+- `profitmath/complete-journey/phase4b/phase4b_rolling_origin_uncertainty.csv`
 
-### Credential scope
+Keep the write credential in GitHub Actions only. The Streamlit dashboard does not query PostgreSQL, so `NEON_DATABASE_URL` is not required. It also does not need Backblaze credentials.
 
-Create a separate Neon Object Storage credential for Streamlit with **storage:read only**. Do not reuse the GitHub Actions upload credential if it has storage:write. Keep the write credential in GitHub repository secrets for the workflow; place the read-only credential in Streamlit Cloud secrets. The four names are AWS-compatible names for Neon Object Storage credentials; they are not Amazon AWS account credentials.
+Never commit a real `.streamlit/secrets.toml` file. The repository ignores it.
 
-The dashboard does not currently query Neon PostgreSQL, so NEON_DATABASE_URL is not required by this release. The BACKBLAZE_B2_* variables are also not required by this Streamlit dashboard; they remain available to the separate workflows that use Backblaze storage.
+## Dashboard capabilities
 
-Never commit the real .streamlit/secrets.toml file. The repository ignores it.
+- **Overview:** summary of forecast sales, holdout performance and analysis version/commit.
+- **Forecast:** household purchase/receipt forecasts, frozen holdout comparison, rolling-origin calibration bins and historic residual uncertainty diagnostics.
+- **Customer groups:** aggregate forecast-receipt terciles.
+- **Products:** historical merchandise category/product rankings and category-level 107-index sales forecast. This is not an individual UPC or unit-demand forecast.
+- **Optimization:** standard scenario comparison, uplift sensitivity and break-even analysis. When the restricted identifier-free forecast file is available, users can change scenario economics and rerun the MILP. Only aggregate totals and offer-depth counts are displayed.
+- **Methodology:** plain-language definitions, validation protocol, experiment design and limitations.
 
-## Deploy to Streamlit Community Cloud
+## Interactive optimization and privacy
 
-1. Push the repository to GitHub (the app entry point is app.py).
-2. In Streamlit Community Cloud, choose **New app**, select Harshithpatali/PROFITMATH-AI, branch main, and main file path app.py.
-3. Open **Advanced settings → Secrets** and paste the four Neon values from the placeholder example, replacing every value with the correct values from Neon.
-4. Deploy. The sidebar should show **Connected · aggregate results loaded** when the Neon object reads succeed.
-5. Use **Refresh published results** after a new Phase 8 workflow publishes a newer set of aggregate objects. The app caches reads for up to ten minutes.
+The dashboard re-solves the existing MILP against the previously generated 2,489 positive-forecast household profiles. It can change assumed response multiple, gross margin, incremental variable cost, redemption share, discount funding, campaign cost, budget share and contact cap.
 
-If the connection fails, the app displays the committed snapshot rather than failing to start. Check the endpoint, region, same-branch credential, storage:read scope, bucket name and object prefix.
+The private input contains per-household forecast receipt amounts and forecast segments, but no household ID. It is still sensitive row-level data and is stored separately using restricted object-storage access. The dashboard does not display, download or export selected household rows or offer assignments. It does not execute campaigns or score entirely new incoming households.
+
+## Forecast uncertainty interpretation
+
+Calibration bins compare mean predicted and mean observed values across development-only rolling folds. Bootstrap intervals describe uncertainty around each fold's MAE. Residual percentiles describe historical validation errors; they are not guaranteed future prediction intervals for the 107-index horizon. The consumed final holdout is not reopened.
+
+## Economics and experiment design
+
+All response uplift, margin, variable costs, redemption, discount funding and campaign costs remain illustrative. The interactive controls are scenario-analysis inputs, not measured company economics.
+
+The sample-size calculator requires a measured baseline standard deviation and a business-selected minimum detectable effect (MDE). The associated experiment plan proposes household-level randomization, a no-offer control and 5%, 10% and 15% offer arms, analyzed by intention-to-treat. No randomized campaign has been conducted and no causal treatment effect has been estimated.
+
+See [Promotion Experiment Design](PROMOTION_EXPERIMENT_DESIGN.md) for the proposed protocol and assumptions required before a real pilot.
 
 ## Run locally
 
 ```bash
 python -m venv .venv
-# Activate the virtual environment for your operating system.
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-For local Neon testing, create an untracked .streamlit/secrets.toml using the same four keys. Do not place real credentials in .streamlit/secrets.toml.example.
+For local object-storage testing, create an untracked `.streamlit/secrets.toml` using the same four keys.
 
-## Dashboard sections
+## Reproducibility
 
-- **Overview:** frozen holdout metrics, cohort size and forecast limitations.
-- **Customer intelligence:** aggregate forecast-receipt terciles; no customer-level information.
-- **Product intelligence:** classified-merchandise category and product receipt rankings.
-- **Decision engine:** policy comparisons, constraints, uplift sensitivity and break-even multipliers.
-- **Methodology:** data lineage, temporal protocol, interpretation boundaries and governance.
+The Phase 8 pipeline emits `phase8_run_manifest.json` with the source hash, code/config hashes, aggregate file hashes, analysis version, run ID and commit SHA. The rolling-origin pipeline emits `phase4b_run_manifest.json` similarly. The dashboard displays the Phase 8 analysis version, timestamp and short commit reference when the latest published package is available.
 
-## Interpretation notice
+The new workflows are manually dispatchable. Phase 8 also runs when its model, assumptions, tests or relevant workflow code changes. Rolling-origin validation runs when its code/tests/docs change. Neither workflow reopens the sealed final holdout.
 
-- SALES_VALUE is retailer receipts, not customer spend, margin or profit.
-- The selected receipt model materially underpredicted final-holdout receipts and has substantial household-level error.
-- Promotion response, redemption, gross margin, variable costs, discount funding and campaign cost are illustrative assumptions.
-- A positive sensitivity figure is scenario contribution under the selected assumptions, not observed or causal company profit.
-- The standard conservative/base/optimistic scenarios select no offers; an empty optimized set is not represented as perfect decision stability.
-
-## Validation
-
-The dashboard workflow compiles app.py, validates the aggregate snapshot for required fields and absence of household-level identifiers, then launches the app with Streamlit's AppTest harness.
-
-[Dashboard CI workflow](../.github/workflows/phase8-dashboard-check.yml) · [previous successful dashboard smoke test](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
-
-
-## Plain-language stakeholder experience
-
-The dashboard is organised around business questions rather than statistical terminology:
-
-- **At a glance:** the main findings and plain-English forecast accuracy explanations.
-- **Customer groups:** explains that the highest forecast-sales group accounts for a share of predicted retailer receipts, not customer count or profit. The groups are forecast-receipt terciles among positive-forecast households.
-- **Products:** ranks recorded merchandise sales and explains the distinction between sales and product profit.
-- **Promotions:** compares illustrative promotion strategies, explains why the optimiser may recommend no action, and labels uplift multipliers as assumptions rather than measured customer response.
-- **How it works:** expandable explanations define the statistical and optimisation steps without requiring stakeholders to know the technical terms.
-
-The interface does not change the model, training data, selected thresholds or evaluation results. It changes only how the existing evidence is presented.
-
-
-## Forecast diagnostics, category forecasting and interactive optimization
-
-The updated dashboard reads nine aggregate Phase 8 objects, including `phase8_product_category_forecast.csv`. It also reads two aggregate-only Phase 4B rolling-origin diagnostics: calibration bins and uncertainty summaries. The dashboard explains that residual percentiles are historical error summaries, not guaranteed prediction intervals.
-
-When the restricted private optimization profile is present, the Optimization page exposes an interactive MILP form. Stakeholders can change the assumed response multiple, gross margin, variable cost, redemption, discount funding, campaign cost, budget share and contact cap. Submitting the form reruns the integer optimizer against the existing 2,489 identifier-free forecast profiles. Only aggregate outcomes and offer-depth counts are displayed.
-
-The private input is stored separately at `profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz`. It contains per-row forecast receipts, forecast segment and RFM priority but no household identifiers. It is not included in the public GitHub Actions artifact. The Streamlit object-storage key must have read access to this private object as well as the nine aggregate objects. Use a dedicated restricted read-only credential, not the GitHub workflow write credential.
-
-The dashboard also includes a controlled-promotion experiment design section and a sample-size calculator. It requires the user to enter measured baseline standard deviation and a business-selected MDE. It does not use assumed uplift to manufacture a sample-size recommendation.
-
-### Scope boundary
-
-Interactive optimization is a what-if decision tool over previously generated customer forecasts. It is not new-data live scoring, it does not estimate causal response, and it does not produce a campaign contact list. A public dashboard user cannot inspect household rows or assignments. New-household live scoring remains deferred until a real input-data contract and appropriate access controls are defined.
+[Dashboard workflow checks](../.github/workflows/phase8-dashboard-check.yml) · [Phase 8 workflow](../.github/workflows/phase8-customer-profit-decisions.yml) · [Rolling-origin workflow](../.github/workflows/phase4b-rolling-origin.yml).
