@@ -93,6 +93,44 @@ jobs:
                       raise SystemExit(f"Non-finite aggregate metric: {row['model']}.{key}")
           print("Phase 4B rolling-origin, metrics and sealed holdout checks passed")
           print("Best across all folds:", report["best_receipt_candidate_across_all_folds"])
+          import hashlib, os
+          from datetime import datetime, timezone
+          code_paths = [
+              Path("scripts/phase4b_rolling_origin_validation.py"),
+              Path("tests/test_phase4b_rolling_origin_validation.py"),
+          ]
+          def digest(path):
+              h = hashlib.sha256()
+              with path.open("rb") as stream:
+                  for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+          manifest = {
+              "manifest_schema_version": "1.0.0",
+              "analysis_version": report["version"],
+              "created_at_utc": datetime.now(timezone.utc).isoformat(),
+              "github": {
+                  "repository": os.environ.get("GITHUB_REPOSITORY"),
+                  "commit_sha": os.environ.get("GITHUB_SHA"),
+                  "run_id": os.environ.get("GITHUB_RUN_ID"),
+                  "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+                  "workflow": os.environ.get("GITHUB_WORKFLOW"),
+              },
+              "source": {
+                  "sha256": report["source"]["source_sha256"],
+                  "customer_events_materialized_only_through_day": report["source"]["customer_events_materialized_only_through_day"],
+                  "final_holdout_customer_rows_materialized": False,
+              },
+              "code_sha256": {str(path): digest(path) for path in code_paths},
+              "aggregate_outputs_sha256": {
+                  path.name: {"sha256": digest(path), "bytes": path.stat().st_size}
+                  for path in sorted(Path("reports/phase4b").glob("*")) if path.is_file()
+              },
+          }
+          Path("reports/phase4b/phase4b_run_manifest.json").write_text(
+              json.dumps(manifest, indent=2, allow_nan=False)
+          )
+          test -s reports/phase4b/phase4b_run_manifest.json
           PY
       - name: Upload aggregate results to private Neon Object Storage
         env:
@@ -116,8 +154,8 @@ jobs:
           bucket = "profitmath-ai-backup"
           prefix = "profitmath/complete-journey/phase4b/"
           files = sorted(path for path in Path("reports/phase4b").glob("*") if path.is_file())
-          if len(files) != 5:
-              raise SystemExit(f"Expected 5 aggregate outputs, found {len(files)}")
+          if len(files) != 6:
+              raise SystemExit(f"Expected 6 aggregate outputs, found {len(files)}")
           for path in files:
               key = prefix + path.name
               client.upload_file(str(path), bucket, key)
