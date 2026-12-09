@@ -69,10 +69,10 @@ jobs:
           python - <<'PY'
           import boto3,os
           from pathlib import Path
-          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+          s3=boto3.client("s3",endpoint_url="https://s3.us-east-005.backblazeb2.com",
             aws_access_key_id=os.environ["B2_KEY_ID"],
             aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-            region_name=os.environ["B2_REGION"])
+            region_name="us-east-005")
           b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase3/"
           for p in sorted(Path("reports/phase3").glob("*")):
             if not p.is_file(): continue
