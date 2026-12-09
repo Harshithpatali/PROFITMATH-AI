@@ -162,7 +162,7 @@ def run(source: Path, reference_path: Path, out: Path, memory_limit: str = "4GB"
     ]
     result = {
       "phase":"5E","version":VERSION,
-      "input":{"file":source.name,"sha256":sha256(source),"source":"SHA-256-verified Phase 1 raw Complete Journey archive"},
+      "input":{"file":source.name,"sha256":sha256(source),"source":"Kaggle dataset frtgnn/dunnhumby-the-complete-journey transaction_data.csv; SHA-256 recorded for the exact input file"},
       "chronology":{"distinct_day_indices":day_count,"analysis_end_rank":end_rank,"analysis_end_day_index":end_day,
         "final_holdout_start_rank_exclusive":end_rank,"final_holdout_rows_materialized":False,"final_holdout_rows_scored":False,
         "day_index_note":"DAY is a sequential index, not a calendar date. Distinct DAY indices set the cutoff; later transaction lines were excluded from aggregates."},
