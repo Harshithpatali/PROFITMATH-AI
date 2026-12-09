@@ -178,7 +178,7 @@ Output: `phase8_product_category_forecast.csv`. The summary records the fold dat
 
 ## Interactive scenario optimization
 
-The workflow creates a separate compressed optimization input file with three columns only: forecast receipts, forecast tier and RFM priority score. It contains **no household identifier**, and is uploaded to restricted object storage separately from the public aggregate GitHub Actions artifact.
+The workflow creates a separate compressed optimization input file with exactly two columns: forecast receipts and forecast tier. It contains **no household identifier**, and is uploaded to restricted object storage separately from the public aggregate GitHub Actions artifact.
 
 The Streamlit dashboard reads that private file with a read-only object-storage credential. A stakeholder can adjust response multiple, gross margin, incremental variable cost, baseline redemption, retailer discount funding, campaign cost, budget share and contact share, then rerun the same MILP objective and constraints.
 
