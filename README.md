@@ -101,3 +101,8 @@ See [Phase 5E — Transaction-level price reconstruction and identification evid
 
 - Phase 5E JSON: private Neon Object Storage prefix `profitmath/complete-journey/phase5e/`.
 - Phase 5E product-store transaction price support: private Backblaze B2 prefix `derived/complete-journey/phase5e/`.
+
+
+## Phase 6A — Dominick's experimental pricing feasibility
+
+See [Phase 6A — Dominick's experimental pricing feasibility and replication protocol](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md). The published literature documents two randomized EDLP/Hi-Lo field studies: Study 1 randomized stores within category; Study 2 randomized all 86 stores into 29 EDLP, 29 control and 28 Hi-Lo stores. The public movement-file manual does not document an explicit treatment-assignment roster or the exact experiment calendar weeks. The Kilts Center restricts the dataset to academic research, so written clarification is required before using it in this public portfolio. No Dominick's data have been acquired or analyzed, and no causal model is approved by this phase.
