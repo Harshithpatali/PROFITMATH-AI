@@ -28,7 +28,7 @@ The in-memory customer profile combines:
 - mean and median receipts per purchase-day;
 - BG/NBD expected purchase days over the frozen horizon;
 - frozen historical-rate × customer-mean receipt forecast;
-- most-receipt department in the development history;
+- highest-receipt department in the development history, restricted to classified merchandise;
 - a forecast-receipt tercile (low / medium / high) for positive-forecast households;
 - an RFM-style priority score using recency, purchase frequency and forecast receipts.
 
@@ -38,7 +38,8 @@ The department affinity is descriptive observed-history information, not a causa
 
 Phase 2E's eligibility contract controls product calculations:
 
-- Department/commodity revenue mix is based on eligible positive \`SALES_VALUE\` receipts in the development window.
+- Department/commodity revenue mix is based on eligible positive \`SALES_VALUE\` receipts for **classified merchandise only** in the development window.
+- Gasoline/fuel and miscellaneous-sale classes are excluded from merchandise product/category rankings and disclosed separately in the run summary.
 - Top products are ranked by retailer receipts and number of observed households.
 - Native quantity is summarized only from rows flagged \`within_product_unit_demand_eligible\`, and is shown within each \`PRODUCT_ID\`. Quantities are not added or compared across products because their units are not harmonized.
 - Product receipts are not product margin or product profit.
@@ -75,6 +76,51 @@ The engine compares five policies under the same constraints:
 
 The MILP maximizes assumed incremental contribution, subject to total promotion budget and contact capacity. It can rationally choose no action when every offer has negative scenario contribution.
 
+## Completed run
+
+The corrected Phase 8 workflow completed successfully:
+
+- Workflow: [run 48297719302](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302).
+- Aggregate artifact: [Phase 8 results](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302/artifacts/16280688622).
+- The run verified the Phase 2E source SHA-256, the 2,595,732-row contract and the required schema; all eight Phase 8 unit tests passed.
+- It queried transaction records only through the frozen development cutoff DAY 604. The final holdout was not queried.
+- Eight aggregate-only outputs were uploaded to GitHub Actions and private Neon Object Storage.
+
+### Customer and product summaries
+
+The model scored 2,498 historical customer profiles. Of these, 2,489 had positive forecast receipts and formed the promotion decision population; nine one-purchase-day households had zero forecast receipts under the frozen historical-rate receipt baseline and remained outside the offer population.
+
+| Forecast-receipt segment | Households | Forecast retailer receipts | Share of forecast receipts |
+|---|---:|---:|---:|
+| High | 830 | 928,244.31 | 71.13% |
+| Medium | 829 | 293,822.44 | 22.51% |
+| Low | 830 | 82,974.18 | 6.36% |
+| No positive repeat forecast | 9 | 0.00 | 0.00% |
+
+Amounts are dataset monetary units, not a verified currency or profit. The segments are terciles of the model's forecast receipts; they are not independently discovered customer classes.
+
+Top classified-merchandise categories by observed retailer receipts included Soft Drinks (275,556.09; 4.54% of classified-merchandise receipts), Beef (262,604.02; 4.33%) and Fluid Milk Products (161,234.22; 2.66%). The Phase 2E audit excluded 20,805 gasoline/fuel receipt transactions (532,827.23 units) and 16,416 miscellaneous-sale receipt transactions (44,515.84 units) from merchandise product/category ranking. These receipts remain part of customer receipt history where eligible; they are simply not mislabeled as ordinary product demand.
+
+### Scenario policies
+
+The positive-forecast population was 2,489 households, with a budget cap of 39,151.23 dataset monetary units and a contact cap of 497 households (20%). Under the conservative, base and optimistic assumption sets, MILP selected no offers because every available customer-offer combination had non-positive expected contribution.
+
+| Scenario | Random 5% | Forecast-value 5% | RFM-priority 5% | MILP |
+|---|---:|---:|---:|---:|
+| Conservative | -2,444.49 | -6,246.15 | -5,512.68 | 0.00 |
+| Base | -2,982.76 | -7,595.74 | -6,706.24 | 0.00 |
+| Optimistic | -3,124.31 | -7,745.80 | -6,855.53 | 0.00 |
+
+All figures are expected incremental contribution **under illustrative assumptions**, not observed profit or causal campaign effects. The no-action solution is the model's correct response to these inputs; it is not evidence that real promotions are always unprofitable.
+
+### Break-even and sensitivity
+
+The base-scenario uplift sensitivity grid found no offers at 0.5×, 1×, 1.5×, 2× or 3× the assumed response curve. At the first positive tested point, 4×, the MILP selected 497 five-percent offers and produced 1,324.74 units of scenario contribution at 14,067.46 units of assumed promotional spend (35.93% of the available budget).
+
+Median break-even response multipliers for a 5% offer were 9.74× in the low forecast-value segment, 4.54× in the medium segment and 3.57× in the high segment, relative to the segment/depth uplift schedule in the base assumptions. At the current 1× assumptions, zero customer-offer pairs were positive. These are model-implied thresholds under the scenario formula, not estimated customer treatment effects.
+
+The optimizer selected no customers in all three standard scenarios. Consequently, cross-scenario customer-set Jaccard stability is marked **not informative**, rather than incorrectly reporting empty-set overlap as perfect stability.
+
 ## Robustness and interpretation
 
 The workflow reports:
@@ -105,15 +151,16 @@ All outputs are aggregate only. Customer identifiers, individual predictions and
 
 Run the workflow [Phase 8 — Customer, Product and Profit Decision Intelligence](../.github/workflows/phase8-customer-profit-decisions.yml). It downloads the pinned Phase 2E artifact, validates the source hash and analytical contract, runs unit tests, and executes the analysis only through the frozen 85% development cutoff.
 
-## Limitations and release gate
+## Limitations and next gate
 
 - The target is retailer receipts, not gross margin, contribution profit or CLV profit.
 - The Phase 4B receipt model has material out-of-time error and aggregate underprediction.
-- Single-purchase-day households receive zero under the frozen historical-rate forecast and are excluded from offer allocation.
+- Single-purchase-day households receive zero prediction under the frozen historical-rate model and are excluded from offer allocation.
 - Product and category ranks reflect receipts, not profit or causal product lift.
 - Cross-product quantity comparisons are not approved.
 - The offer-response and cost inputs are scenario assumptions. No campaign uplift is estimated from coupon redemption or the conflicted causal panel.
-- Positive scenario results, if any, are not observed retailer outcomes.
-- Dashboard development remains deferred until Phase 8's aggregate results, tests and decision diagnostics are reviewed.
+- Positive sensitivity results are not observed retailer outcomes.
+- Before making a stronger profitability claim, replace scenario parameters with defensible external/retailer cost inputs and experimentally supported response evidence.
+- A stakeholder dashboard may now be built as a research interface, but must prominently disclose the forecast error, receipt/profit boundary and scenario-only decision assumptions.
 
-**Portfolio positioning:** Phase 8 demonstrates how forecasts, descriptive product intelligence, transparent unit economics and constrained optimization can be connected into a retail decision-support research prototype.
+**Portfolio positioning:** Phase 8 demonstrates how forecasts, descriptive product intelligence, transparent unit economics, break-even analysis and constrained optimization can be connected into a retail decision-support research prototype.
