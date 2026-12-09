@@ -85,40 +85,48 @@ jobs:
             raise SystemExit("Panel invariant validation failed")
           print("Phase 5A audit and panel invariants passed",panel)
           PY
-      - name: Upload derived results to private Neon Object Storage
+      - name: Route small outputs to Neon and large panels to Backblaze B2
         env:
           AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ secrets.AWS_REGION }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
-          python - <<'PY'
-          import os
-          required=["AWS_ENDPOINT_URL_S3","AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]
-          missing=[k for k in required if not os.getenv(k)]
-          if missing: raise SystemExit("Missing Neon secrets: "+", ".join(missing))
-          PY
-          python - <<'PY'
-          import boto3,os
-          from botocore.config import Config
-          from pathlib import Path
-          s3=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
-            aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-            region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
-          bucket="profitmath-ai-backup"; prefix="profitmath/complete-journey/phase5a/"
-          files=sorted(p for p in Path("reports/phase5a").glob("*") if p.is_file())
-          files=[p for p in files if p.is_file()]
-          expected={"phase5a_price_semantics_audit.json","household_product_store_day_panel.parquet","product_store_day_panel.parquet"}
-          if {p.name for p in files} != expected:
-            raise SystemExit("Unexpected Phase 5A output set: "+str([p.name for p in files]))
-          for p in files:
-            key=prefix+p.name
-            s3.upload_file(str(p),bucket,key)
-            head=s3.head_object(Bucket=bucket,Key=key)
-            if head["ContentLength"] != p.stat().st_size:
-              raise RuntimeError("Neon size mismatch: "+key)
-            print("Verified Neon object",key,head["ContentLength"])
-          PY
+                    import boto3,os
+                    from botocore.config import Config
+                    from pathlib import Path
+                    cfg=Config(s3={"addressing_style":"path"})
+                    neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+                      aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                      region_name=os.environ["AWS_REGION"],config=cfg)
+                    b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+                      aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+                      region_name=os.environ["B2_REGION"],config=cfg)
+                    bucket="profitmath-ai-backup"; b2_bucket=os.environ["B2_BUCKET"]
+                    prefix="profitmath/complete-journey/phase5a/"
+                    files=sorted(p for p in Path("reports/phase5a").glob("*") if p.is_file())
+                    expected={"phase5a_price_semantics_audit.json","household_product_store_day_panel.parquet","product_store_day_panel.parquet"}
+                    if {p.name for p in files} != expected:
+                      raise SystemExit("Unexpected Phase 5A output set: "+str([p.name for p in files]))
+                    for p in files:
+                      if p.suffix==".json":
+                        key=prefix+p.name
+                        neon.upload_file(str(p),bucket,key)
+                        if neon.head_object(Bucket=bucket,Key=key)["ContentLength"]!=p.stat().st_size:
+                          raise RuntimeError("Neon size mismatch: "+key)
+                        print("Verified small Neon object",key)
+                      else:
+                        key="derived/complete-journey/phase5a/"+p.name
+                        b2.upload_file(str(p),b2_bucket,key)
+                        listed=b2.list_objects_v2(Bucket=b2_bucket,Prefix=key,MaxKeys=10).get("Contents",[])
+                        if not any(x["Key"]==key and x["Size"]==p.stat().st_size for x in listed):
+                          raise RuntimeError("B2 object verification failed: "+key)
+                        print("Verified large B2 object",key)
       - name: Load curated panels into Neon PostgreSQL and verify
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
