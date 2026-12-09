@@ -47,7 +47,7 @@ The output `product_store_price_history.csv` reports, within each classified-mer
 - distinct positive candidate prices and min/max for both candidates;
 - mean candidate gap.
 
-These are transaction-history diagnostics, not a complete daily assortment or inventory panel. Repeated observations are purchase events; absence of a transaction is not evidence of zero demand or in-stock availability. Price variation is descriptive and does not establish exogenous price variation or identify causal elasticity.
+The audit also exports every row that fails the numerical iff check at the 1e-9 candidate-gap tolerance to `retail_disc_identity_mismatch_rows.csv`; these rows must be inspected before interpreting a nonzero mismatch count. These are transaction-history diagnostics, not a complete daily assortment or inventory panel. Repeated observations are purchase events; absence of a transaction is not evidence of zero demand or in-stock availability. Price variation is descriptive and does not establish exogenous price variation or identify causal elasticity.
 
 ## Decision gates
 
