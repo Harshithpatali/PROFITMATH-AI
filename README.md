@@ -48,14 +48,14 @@ The Phase 4B receipt model's 7.68% aggregate underprediction and substantial hou
 
 ## Research dashboard
 
-A Streamlit stakeholder-facing research dashboard is now implemented in `app.py`. Run it locally with:
+A Streamlit stakeholder-facing research dashboard is implemented in `app.py` and is ready for direct deployment through Streamlit Community Cloud. It reads the eight published Phase 8 aggregate files from Neon Object Storage using a dedicated read-only credential; a committed aggregate snapshot is the fallback. No FastAPI service is required. Configure the four `AWS_*` Neon Storage values in Streamlit Cloud Secrets as described in [dashboard deployment documentation](docs/PHASE8_DASHBOARD.md). Run locally with:
 
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It can load a refreshed Phase 8 aggregate GitHub Actions ZIP. It does not display customer IDs or individual predictions, and it is not connected to campaign execution or private raw data. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
+The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It reads published aggregate outputs from Neon Object Storage (bucket `profitmath-ai-backup`, prefix `profitmath/complete-journey/phase8/`) and falls back to the committed snapshot when storage is unavailable. It does not query household-level PostgreSQL tables, display customer IDs or individual predictions, or connect to campaign execution. See [dashboard documentation](docs/PHASE8_DASHBOARD.md) and [successful dashboard CI run](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
 
 ## Research tracks
 
