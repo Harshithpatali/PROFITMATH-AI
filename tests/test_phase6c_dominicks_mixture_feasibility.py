@@ -1,6 +1,6 @@
 import unittest
 import pandas as pd
-from scripts.phase6c_dominicks_mixture_feasibility import coordinate_screen
+from scripts.phase6c_dominicks_mixture_feasibility import coordinate_screen, demean_zone_week_upc_log_prices
 
 
 class MixtureFeasibilityTests(unittest.TestCase):
@@ -34,6 +34,21 @@ class MixtureFeasibilityTests(unittest.TestCase):
         self.assertEqual(summary["necessary_coordinate_count_screen"]["minimum_r_satisfying_inequality"], 4)
         self.assertGreater(summary["zones"][0]["top_k_complete_case_support"]["4"]["complete_store_weeks"], 0)
         self.assertTrue(store_weeks["observed_price_coordinates"].between(0,5).all())
+
+
+    def test_price_coordinates_are_demeaned_within_zone_week_upc(self):
+        frame = pd.DataFrame(
+            [(1, 121, "10", 1, 2.0), (1, 121, "10", 2, 4.0),
+             (1, 121, "20", 1, 5.0), (1, 121, "20", 2, 7.0),
+             (1, 122, "10", 1, 3.0), (1, 122, "10", 2, 9.0)],
+            columns=["zone", "week", "upc", "store", "log_unit_price"]
+        )
+        result = demean_zone_week_upc_log_prices(frame)
+        means = result.groupby(["zone", "week", "upc"])["demeaned_log_unit_price"].mean()
+        self.assertTrue((means.abs() < 1e-12).all())
+        first = result.loc[(result["week"] == 121) & (result["upc"] == "10"), "demeaned_log_unit_price"].tolist()
+        self.assertAlmostEqual(first[0], -1.0)
+        self.assertAlmostEqual(first[1], 1.0)
 
     def test_no_zone_without_eligible_upc_is_fabricated(self):
         activity = pd.DataFrame([(1,1,121,1)],columns=["zone","store","week","move"])
