@@ -192,8 +192,10 @@ def read_private_optimization_profiles(
         raise ValueError("Private optimization input is empty or incomplete")
     if not profiles["segment"].isin(["low", "medium", "high"]).all():
         raise ValueError("Private optimization input has an unknown forecast tier")
-    if (pd.to_numeric(profiles["forecast_receipts"], errors="coerce") <= 0).any():
-        raise ValueError("Private optimization inputs must have positive forecast receipts")
+    receipts = pd.to_numeric(profiles["forecast_receipts"], errors="coerce").to_numpy(dtype=float)
+    import numpy as np
+    if not np.isfinite(receipts).all() or (receipts <= 0).any():
+        raise ValueError("Private optimization inputs must have finite positive forecast receipts")
     return profiles
 
 
@@ -602,10 +604,25 @@ with tab_forecast:
             & (forecast_calibration["model"] == "historical_rate_x_customer_mean")
         ]
         if not receipt_calibration.empty:
+            receipt_calibration = receipt_calibration.copy()
+            receipt_calibration["predicted_total"] = (
+                receipt_calibration["mean_predicted"] * receipt_calibration["households"]
+            )
+            receipt_calibration["actual_total"] = (
+                receipt_calibration["mean_actual"] * receipt_calibration["households"]
+            )
             calibration_plot = receipt_calibration.groupby("forecast_bin", as_index=True).agg(
-                mean_predicted=("mean_predicted", "mean"),
-                mean_actual=("mean_actual", "mean"),
-            ).rename(columns={
+                predicted_total=("predicted_total", "sum"),
+                actual_total=("actual_total", "sum"),
+                households=("households", "sum"),
+            )
+            calibration_plot["mean_predicted"] = (
+                calibration_plot["predicted_total"] / calibration_plot["households"]
+            )
+            calibration_plot["mean_actual"] = (
+                calibration_plot["actual_total"] / calibration_plot["households"]
+            )
+            calibration_plot = calibration_plot[["mean_predicted", "mean_actual"]].rename(columns={
                 "mean_predicted": "Average predicted receipts",
                 "mean_actual": "Average actual receipts",
             })
