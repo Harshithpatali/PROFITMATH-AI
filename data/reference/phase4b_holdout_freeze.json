@@ -1,0 +1,51 @@
+{
+  "freeze_id": "phase4b-final-holdout-v1",
+  "freeze_date": "2026-12-09",
+  "purpose": "Pre-register the final out-of-time assessment of the Phase 4B customer purchase-day and retailer-receipt forecasts.",
+  "source": {
+    "artifact_run_id": 48140374658,
+    "artifact_name": "profitmath-phase2e-analytical-contract",
+    "input_file": "transaction_analytics_contract.parquet",
+    "sha256": "e9ce56a219a572488b2d128249799fa75b8a29e48ed2babd9f13cc82aafe6878",
+    "expected_transaction_rows": 2595732
+  },
+  "split": {
+    "development_share": 0.85,
+    "holdout_share": 0.15,
+    "distinct_day_values": 711,
+    "development_day_count": 604,
+    "train_end_day": 604,
+    "holdout_start_day": 605,
+    "holdout_end_day": 711,
+    "holdout_day_count": 107,
+    "forecast_horizon_day_index_difference": 107
+  },
+  "selection": {
+    "purchase_days_model": "bg_nbd",
+    "bg_nbd_penalizer": 0.01,
+    "purchase_days_comparator": "historical_rate",
+    "purchase_days_development_mean_fold_mae": 3.7535012975847666,
+    "purchase_days_historical_rate_mean_fold_mae": 3.880343093562784,
+    "retailer_receipts_model": "historical_rate_x_customer_mean",
+    "retailer_receipts_development_mean_fold_mae": 150.2458935163885,
+    "retailer_receipts_comparators": [
+      "historical_rate_x_global_mean",
+      "bg_nbd_x_global_mean"
+    ],
+    "receipt_selection_rule": "Lowest mean fold MAE among receipt models present in all four rolling-origin folds.",
+    "gamma_gamma_exclusion": "The Gamma-Gamma candidate appeared in only two folds and was excluded from cross-fold selection."
+  },
+  "evaluation_protocol": {
+    "refit_bg_nbd_on_full_development_window": true,
+    "reselect_penalizer": false,
+    "retune_models": false,
+    "change_target_or_cohort": false,
+    "evaluate_holdout_once": true,
+    "new_households_without_development_history": "Count but exclude from history-based forecast scoring.",
+    "bootstrap_replicates": 1000,
+    "bootstrap_unit": "household",
+    "random_seed": 20261210,
+    "export_household_level_predictions": false
+  },
+  "interpretation_guardrail": "The receipt target is eligible SALES_VALUE retailer receipts, not margin, contribution profit, lifetime profit or causal marketing uplift."
+}
