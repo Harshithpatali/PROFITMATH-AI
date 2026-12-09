@@ -295,9 +295,10 @@ def summarize_policy(name: str, selected, economics: dict, offer_depths: list[fl
     }
 
 
-def jaccard(left: set[int], right: set[int]) -> float:
+def jaccard(left: set[int], right: set[int]) -> float | None:
     union = left | right
-    return float(len(left & right) / len(union)) if union else 1.0
+    # Two empty allocations contain no evidence of customer-level stability.
+    return float(len(left & right) / len(union)) if union else None
 
 
 def break_even_uplift_summary(
@@ -618,7 +619,12 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
                 "left_contacts": len(a),
                 "right_contacts": len(b),
                 "selected_customer_jaccard": jaccard(a, b),
-                "interpretation": "Overlap of optimizer-selected customer sets under different illustrative scenarios; not empirical response stability.",
+                "stability_status": (
+                    "not_informative_no_offers_selected"
+                    if not (a | b)
+                    else "measured_scenario_set_overlap"
+                ),
+                "interpretation": "Overlap of optimizer-selected customer sets under different illustrative scenarios; empty allocations are not interpreted as perfect stability and no result is empirical response stability.",
             })
     pd.DataFrame(stability_rows).to_csv(output_dir / "phase8_decision_stability.csv", index=False)
 
