@@ -869,7 +869,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     ]
     summary = {
         "phase": "8",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "status": "completed_customer_product_and_scenario_decision_analysis",
         "source": {
             "input_file": input_path.name,
@@ -933,6 +933,8 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
         },
         "private_storage": {
             "file": "optimization_inputs.csv.gz",
+            "row_count": int(len(private_profiles)),
+            "columns": ["forecast_receipts", "segment"],
             "contains_household_identifiers": False,
             "contains_individual_forecast_values": True,
             "included_in_public_github_artifact": False,
