@@ -95,8 +95,8 @@ def main():
  global_mean=float(s.mean_day_receipts.mean())
  repeat_mean=float(rep.mean_day_receipts.mean()) if len(rep) else global_mean
  s["bg_nbd_expected_purchase_days"]=events
- s["baseline_historical_rate_x_customer_mean"]=s.frequency/s.T*horizon*s.mean_day_receipts
- s["baseline_historical_rate_x_global_mean"]=s.frequency/s.T*horizon*global_mean
+ s["baseline_historical_rate_x_customer_mean"]=s.frequency/s["T"]*horizon*s.mean_day_receipts
+ s["baseline_historical_rate_x_global_mean"]=s.frequency/s["T"]*horizon*global_mean
  s["baseline_bg_nbd_x_global_mean"]=events*global_mean
  preds={"historical_rate_x_customer_mean":s.baseline_historical_rate_x_customer_mean.to_numpy(),
  "historical_rate_x_global_mean":s.baseline_historical_rate_x_global_mean.to_numpy(),
