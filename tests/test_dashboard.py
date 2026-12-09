@@ -1,0 +1,46 @@
+import json
+import unittest
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SNAPSHOT = ROOT / "data" / "reference" / "phase8_dashboard_snapshot.json"
+
+
+def nested_keys(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            yield key
+            yield from nested_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from nested_keys(child)
+
+
+class DashboardTests(unittest.TestCase):
+    def test_snapshot_contains_aggregate_only_sections(self):
+        data = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        required = {
+            "phase4b_holdout_metrics", "customer_segments", "top_categories",
+            "top_products", "policy_comparison", "sensitivity", "break_even",
+            "constraints", "provenance", "interpretation_notice",
+        }
+        self.assertTrue(required.issubset(data))
+        forbidden = {
+            "household_key", "household_id", "customer_id",
+            "customer_email", "individual_prediction", "offer_assignment",
+        }
+        self.assertFalse(forbidden.intersection(set(nested_keys(data))))
+        self.assertEqual(sum(row["households"] for row in data["customer_segments"]), 2498)
+        self.assertEqual(data["constraints"]["decision_population"], 2489)
+
+    def test_dashboard_runs_without_streamlit_exceptions(self):
+        app = AppTest.from_file(str(ROOT / "app.py")).run(timeout=45)
+        self.assertEqual(len(app.exception), 0, [str(error.value) for error in app.exception])
+        self.assertTrue(any("PROFITMATH AI" in str(element.value) for element in app.title))
+
+
+if __name__ == "__main__":
+    unittest.main()
