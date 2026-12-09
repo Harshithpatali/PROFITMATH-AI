@@ -1,0 +1,118 @@
+name: Phase 5B.1.1 — Sign-aware raw price validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase5b1-sign-aware-price-validation]
+    paths:
+      - '.github/workflows/phase5b1-sign-aware-price-validation.yml'
+      - 'scripts/phase5b1_sign_aware_price_validation.py'
+      - 'tests/test_phase5b1_sign_aware_price_validation.py'
+      - 'docs/PHASE5B1_SIGN_AWARE_PRICE_VALIDATION.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase5b1-sign-aware-price-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'duckdb==1.2.2' pandas boto3
+      - name: Download and verify immutable raw archive from Backblaze B2
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os,boto3,hashlib,tarfile
+          from pathlib import Path
+          keys=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
+          if any(not os.getenv(k) for k in keys):
+              raise SystemExit("Missing required Backblaze configuration")
+          client=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_KEY_ID"],
+              aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+              region_name=os.environ["B2_REGION"])
+          bucket=os.environ["B2_BUCKET"]
+          Path("artifacts").mkdir(exist_ok=True)
+          client.download_file(bucket,"raw/complete-journey/phase1/complete-journey-raw.tar.gz","artifacts/raw.tar.gz")
+          client.download_file(bucket,"raw/complete-journey/phase1/complete-journey-raw.tar.gz.sha256","artifacts/raw.tar.gz.sha256")
+          expected=Path("artifacts/raw.tar.gz.sha256").read_text().strip().split()[0]
+          digest=hashlib.sha256(Path("artifacts/raw.tar.gz").read_bytes()).hexdigest()
+          if digest.lower()!=expected.lower():
+              raise SystemExit("Raw archive SHA256 mismatch")
+          Path("data/raw").mkdir(parents=True,exist_ok=True)
+          wanted={"transaction_data.csv","product.csv"}
+          with tarfile.open("artifacts/raw.tar.gz","r:gz") as archive:
+              members=[m for m in archive.getmembers() if Path(m.name).name in wanted and m.isfile()]
+              found={Path(m.name).name for m in members}
+              if found!=wanted:
+                  raise SystemExit("Required raw files missing from verified archive: "+str(sorted(wanted-found)))
+              for member in members:
+                  source=archive.extractfile(member)
+                  if source is None:
+                      raise SystemExit("Unable to read archive member")
+                  target=Path("data/raw")/Path(member.name).name
+                  target.write_bytes(source.read())
+          print("Raw archive verified; extracted only transaction_data.csv and product.csv")
+          PY
+      - name: Test and execute sign-aware audit
+        run: |
+          python -m py_compile scripts/phase5b1_sign_aware_price_validation.py tests/test_phase5b1_sign_aware_price_validation.py
+          python -m unittest discover -s tests -p 'test_phase5b1_sign_aware_price_validation.py' -v
+          python scripts/phase5b1_sign_aware_price_validation.py --transactions data/raw/transaction_data.csv --products data/raw/product.csv --output-dir reports/phase5b1
+          test -s reports/phase5b1/phase5b1_sign_aware_price_validation.json
+          test -s reports/phase5b1/retail_disc_sign_reconciliation.csv
+          test -s reports/phase5b1/product_store_price_history.csv
+      - name: Validate decisions and upload derived outputs to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os,json,boto3
+          from pathlib import Path
+          from botocore.config import Config
+          root=Path("reports/phase5b1")
+          audit=json.loads((root/"phase5b1_sign_aware_price_validation.json").read_text())
+          if audit["price_semantics"]["formula_selected"] or audit["price_semantics"]["household_loyalty_status_inferred"]:
+              raise SystemExit("Price formula or household status gate was incorrectly opened")
+          if any(audit["modeling_gates"].values()):
+              raise SystemExit("A blocked modelling gate was incorrectly opened")
+          client=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
+          for name in audit["outputs"]:
+              path=root/name
+              key="profitmath/complete-journey/phase5b1/"+name
+              client.upload_file(str(path),"profitmath-ai-backup",key)
+              size=client.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]
+              if size!=path.stat().st_size:
+                  raise RuntimeError("Neon object verification failed: "+name)
+              print("Verified",key,size)
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase5b1-sign-aware-price-validation
+          path: reports/phase5b1/*
+          if-no-files-found: error
+          retention-days: 90
