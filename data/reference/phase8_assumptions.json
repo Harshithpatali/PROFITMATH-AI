@@ -76,5 +76,62 @@
     20
   ],
   "random_seed": 20261211,
-  "output_top_product_limit": 50
+  "output_top_product_limit": 50,
+  "assumption_register": {
+    "base_uplift_by_segment_and_depth": {
+      "status": "illustrative_not_estimated",
+      "source": "Research scenario inputs; not fitted to the dunnhumby records and not estimated from randomized treatment assignment.",
+      "replacement_evidence": "Prospective household-randomized promotion experiment with intention-to-treat analysis."
+    },
+    "gross_margin_rate": {
+      "status": "illustrative_not_retailer_approved",
+      "source": "Scenario assumption.",
+      "replacement_evidence": "Approved product/category gross-margin or COGS ledger."
+    },
+    "incremental_variable_cost_rate": {
+      "status": "illustrative_not_retailer_approved",
+      "source": "Scenario assumption.",
+      "replacement_evidence": "Finance-approved incremental fulfilment, payment, service and other variable cost definitions."
+    },
+    "existing_sales_redemption_share": {
+      "status": "illustrative_not_measured_for_campaign",
+      "source": "Scenario assumption.",
+      "replacement_evidence": "Observed campaign exposure and redemption logs; analyze by randomized assignment for causal impact."
+    },
+    "retailer_discount_funding_share": {
+      "status": "illustrative_not_reconciled",
+      "source": "Scenario assumption.",
+      "replacement_evidence": "Finance-approved retailer/manufacturer discount funding reconciliation."
+    },
+    "campaign_cost_per_contact": {
+      "status": "illustrative_not_observed",
+      "source": "Scenario assumption.",
+      "replacement_evidence": "Actual channel, platform and campaign operating cost ledger."
+    },
+    "budget_share_of_forecast_receipts": {
+      "status": "research_constraint_not_approved_budget",
+      "source": "Optimization design choice.",
+      "replacement_evidence": "Retailer-approved campaign budget and governance limits."
+    },
+    "maximum_contact_share": {
+      "status": "research_constraint_not_approved_policy",
+      "source": "Optimization design choice.",
+      "replacement_evidence": "Retailer-approved customer contact policy and consent rules."
+    }
+  },
+  "experiment_design": {
+    "status": "design_template_only",
+    "randomized_unit": "household",
+    "arms": [
+      "no_offer_control",
+      "offer_5_percent",
+      "offer_10_percent",
+      "offer_15_percent"
+    ],
+    "primary_analysis": "intention_to_treat",
+    "primary_outcome": "net contribution per randomized household over a pre-specified calendar follow-up period",
+    "planned_treatment_control_comparisons": 3,
+    "illustrative_bonferroni_alpha": 0.0166666667,
+    "causal_effect_estimated": false
+  }
 }
