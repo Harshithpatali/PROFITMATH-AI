@@ -12,7 +12,7 @@ Develop defensible evidence and decision methods to improve expected customer co
 
 Primary source: [dunnhumby — The Complete Journey](https://www.dunnhumby.com/source-files/).
 
-The Phase 1 acquisition workflow obtained the eight expected CSV tables from the configured Kaggle mirror, performed a structural audit, generated a SHA-256 checksum and uploaded the archive to a **private Backblaze B2 bucket**. Raw files are not committed to this repository. Review the official dataset usage terms before redistribution.
+The Phase 1 acquisition workflow obtained the eight expected CSV tables from the configured Kaggle mirror, performed a structural audit, generated a SHA-256 checksum and uploaded the archive to a **private Backblaze B2 bucket**. Raw files are not committed to this repository. Review the official dataset usage terms before redistribution. Phase 3 derived reports are stored in a private **Neon Object Storage** bucket; Backblaze B2 remains the source/archive store.
 
 ## Current project status
 
@@ -30,12 +30,15 @@ The Phase 1 acquisition workflow obtained the eight expected CSV tables from the
 
 ## Storage
 
-Backblaze B2 is the sole object-storage destination.
+Backblaze B2 stores raw/source archives and earlier audit reports. Neon Object Storage stores Phase 3 derived customer-behaviour results.
 
 - Private bucket name is supplied through `BACKBLAZE_B2_BUCKET_NAME`.
 - Phase 1 raw archive prefix: `raw/complete-journey/phase1/`.
 - Phase 2 EDA report prefix: `reports/complete-journey/phase2-eda/`.
 - Use a standard application key restricted to the bucket with read/write access. Do not use the master application key.
+- Neon Phase 3 output bucket: `profitmath-ai-backup` (private).
+- Neon Phase 3 output prefix: `profitmath/complete-journey/phase3/`.
+- GitHub Actions secrets for Neon S3-compatible storage: `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`.
 
 ## GitHub Actions secrets
 
