@@ -100,7 +100,8 @@ class Phase8DecisionTests(unittest.TestCase):
         self.assertTrue(first["rfm_priority_score"].between(0, 1).all())
 
     def test_jaccard_empty_and_partial_sets(self):
-        self.assertEqual(jaccard(set(), set()), 1.0)
+        self.assertIsNone(jaccard(set(), set()))
+        self.assertEqual(jaccard(set(), {1}), 0.0)
         self.assertAlmostEqual(jaccard({1, 2}, {2, 3}), 1.0 / 3.0)
 
     def test_break_even_thresholds_are_positive_or_missing(self):
