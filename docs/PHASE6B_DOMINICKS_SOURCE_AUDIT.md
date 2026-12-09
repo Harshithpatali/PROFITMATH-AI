@@ -6,14 +6,14 @@ Acquire a focused set of official Dominick's scanner files and test whether the 
 
 ## Pilot categories
 
-The workflow starts with four category datasets:
+The workflow acquires four core literature-benchmarked categories and one exploratory extra:
 
 - Analgesics (`ana`)
 - Cereals (`cer`)
 - Snack Crackers (`sna`)
 - Soft Drinks (`sdr`)
 
-These categories are selected from the recovery paper's Table 3, which reports within-experiment label accuracy of 91.5%, 91.8%, 92.7% and 92.6%, respectively. These are the paper's reported results, not expected accuracy guarantees for this implementation. Toothpastes (`tpa`, 83.4%) is a planned secondary replication category. Cheese is excluded from the initial pilot because the same table reports only 36.4% within-experiment accuracy; it can be added later as a difficult-category robustness exercise.
+The 2018 recovery paper's Table 2 reports within-experiment-period label recovery accuracy of 98% for Analgesics, 93% for Cereals-RTE, 99% for Crackers-snack and 63% for Soft Drinks. Its all-data accuracies for those categories are 44%, 46%, 44% and 60%, respectively. These are the authors' published validation results, not expected accuracy guarantees for this implementation and not metrics produced by PROFITMATH AI. Toothpastes (`tpa`) was also acquired as an exploratory extra in this Phase 6B run; it is not one of those four directly benchmarked categories, and no Oral Care crosswalk is assumed.
 
 For each category the script downloads the official movement archive and corresponding UPC description CSV from the University of Chicago Booth/Kilts Center source page. The source page states that movement files are weekly store–UPC records and that CSV versions include `PRICE_HEX` and `PROFIT_HEX` full-precision fields. The script preserves the original downloads and hashes each file.
 
@@ -87,7 +87,7 @@ The GitHub Actions artifact contains only aggregate audit files. Raw movement an
 
 ## Decisions
 
-Phase 6B may pass only if all four category files are acquired, schemas are checked, the zone reference joins, data-quality diagnostics complete, and raw/derived storage verifications succeed.
+Phase 6B may pass only if all four core category files and the exploratory Toothpastes files are acquired, schemas are checked, the zone reference joins, data-quality diagnostics complete, and raw/derived storage verifications succeed.
 
 Phase 6B does not:
 
