@@ -66,7 +66,7 @@ Do not infer assignment from outcome patterns and then claim randomization. Arch
 
 A Streamlit research dashboard is implemented in `app.py`, with a committed aggregate snapshot and the ability to refresh from a Phase 8 aggregate artifact ZIP. It presents the frozen holdout evaluation, forecast-receipt segments, classified-merchandise rankings, policy comparisons and scenario sensitivity. The app is not deployed and does not connect to live customer data or campaign execution.
 
-Dashboard checks compile and run the app through Streamlit's AppTest harness. See [Phase 8 dashboard documentation](PHASE8_DASHBOARD.md). Do not brand it as a validated profit cockpit.
+Dashboard checks compile and run the app through Streamlit's AppTest harness; [run 48299151250 passed](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250). See [Phase 8 dashboard documentation](PHASE8_DASHBOARD.md). The app is implemented but not deployed. Do not brand it as a validated profit cockpit.
 
 ## Portfolio claims that are currently safe
 
@@ -89,4 +89,4 @@ Dashboard checks compile and run the app through Streamlit's AppTest harness. Se
 
 ## Current product direction
 
-**PROFITMATH AI is a retail customer intelligence and scenario-based decision-science research platform.** It now has a completed one-time out-of-time forecasting assessment and an executable customer/product/decision layer. A research dashboard is the next presentation step; validated causal profit optimization remains a separate, evidence-dependent research goal.
+**PROFITMATH AI is a retail customer intelligence and scenario-based decision-science research platform.** It now has a completed one-time out-of-time forecasting assessment and an executable customer/product/decision layer. A local Streamlit research dashboard is implemented and CI-tested; validated causal profit optimization remains a separate, evidence-dependent research goal.
