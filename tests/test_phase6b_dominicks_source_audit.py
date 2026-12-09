@@ -9,6 +9,7 @@ from scripts.phase6b_dominicks_source_audit import (
     load_store_zones,
     normalize_columns,
     prepare_category,
+    read_upc_file,
 )
 
 
@@ -19,6 +20,15 @@ class DominicksSourceAuditTests(unittest.TestCase):
         self.assertIn("store", result.columns)
         self.assertIn("qu", result.columns)
         self.assertNotIn("qty", result.columns)
+
+    def test_upc_master_legacy_encoding_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "upc.csv"
+            path.write_bytes("UPC,DESCRIPTION\\n001234567890,Crème soda\\n".encode("cp1252"))
+            frame, diagnostics = read_upc_file(path)
+            self.assertEqual(str(frame.iloc[0]["upc"]), "001234567890")
+            self.assertEqual(diagnostics["encoding"], "cp1252")
+            self.assertTrue(diagnostics["utf8_decode_required_fallback"])
 
     def test_zone_join_period_and_ok_filter(self):
         with tempfile.TemporaryDirectory() as directory:
