@@ -869,7 +869,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     ]
     summary = {
         "phase": "8",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "status": "completed_customer_product_and_scenario_decision_analysis",
         "source": {
             "input_file": input_path.name,
@@ -936,7 +936,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
             "contains_household_identifiers": False,
             "contains_individual_forecast_values": True,
             "included_in_public_github_artifact": False,
-            "purpose": "Allows the password-protected dashboard runtime to rerun an aggregate-only scenario optimizer without exporting customer assignments.",
+            "purpose": "Allows the dashboard runtime, using a restricted read-only object-storage credential, to rerun an aggregate-only scenario optimizer without exporting customer assignments.",
         },
         "limitations": [
             "Forecast targets eligible SALES_VALUE retailer receipts, not customer-paid spend, gross margin or lifetime customer profit.",
