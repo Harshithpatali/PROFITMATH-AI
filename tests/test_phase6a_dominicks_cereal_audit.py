@@ -11,7 +11,7 @@ class DominicksCerealAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             source=root/"upccer.csv"
-            original=b"UPC,DESCRIP\\n123,GM OATML RSN CRSP RA\\x96\\n"
+            original=b"UPC,DESCRIP\n123,GM OATML RSN CRSP RA\x96\n"
             source.write_bytes(original)
             normalized,encoding=prepare_upc_csv_for_duckdb(source,root/"upccer_utf8.csv")
             self.assertEqual(encoding,"windows-1252")
@@ -19,7 +19,7 @@ class DominicksCerealAuditTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(),original)
             self.assertEqual(
                 normalized.read_text(encoding="utf-8"),
-                "UPC,DESCRIP\\n123,GM OATML RSN CRSP RA–\\n"
+                "UPC,DESCRIP\n123,GM OATML RSN CRSP RA–\n"
             )
 
     def test_official_schema_price_screen_and_week_decode(self):
