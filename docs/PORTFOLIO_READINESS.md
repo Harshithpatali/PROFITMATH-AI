@@ -14,7 +14,7 @@ This document distinguishes completed repository capabilities from research obje
 | Profit decision analysis | Scenario economics, decision constraints, benchmarks, sensitivity and uncertainty | Phase 8 compares five policies under budget/contact caps; optimizer selects no action under all three current scenarios; positive sensitivity appears only at a 4× uplift stress point |
 | Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
 | Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; Phase 6A–6D source and descriptive timing diagnostics complete, but assignment and exact experiment dates remain unverified |
-| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Dashboard not yet implemented; suitable for a clearly labelled research interface, not a verified profit cockpit |
+| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Streamlit aggregate research dashboard implemented in `app.py`; not deployed and not a live profit cockpit |
 
 ## Phase 4B — final holdout conclusion
 
@@ -64,7 +64,9 @@ Do not infer assignment from outcome patterns and then claim randomization. Arch
 
 ### 3. Stakeholder presentation layer
 
-A research dashboard can now present the completed analytical outputs, but it must distinguish model forecasts from observed results and scenario contribution from realized profit. It should show validation window, model error, receipt underprediction, merchandise eligibility, scenario assumptions, budget/contact constraints and the no-action outcome prominently. Do not brand it as a validated profit cockpit.
+A Streamlit research dashboard is implemented in `app.py`, with a committed aggregate snapshot and the ability to refresh from a Phase 8 aggregate artifact ZIP. It presents the frozen holdout evaluation, forecast-receipt segments, classified-merchandise rankings, policy comparisons and scenario sensitivity. The app is not deployed and does not connect to live customer data or campaign execution.
+
+Dashboard checks compile and run the app through Streamlit's AppTest harness. See [Phase 8 dashboard documentation](PHASE8_DASHBOARD.md). Do not brand it as a validated profit cockpit.
 
 ## Portfolio claims that are currently safe
 
@@ -72,6 +74,7 @@ A research dashboard can now present the completed analytical outputs, but it mu
 - Evaluated BG/NBD against historical purchase-rate baselines over four rolling-origin folds and one final chronological holdout; BG/NBD modestly improved purchase-day MAE on the holdout.
 - Evaluated a customer-specific historical receipt forecast against global-mean alternatives; the selected baseline was materially better on the final holdout, while still underpredicting aggregate receipts by 7.68%.
 - Connected frozen customer forecasts to classified-merchandise product/category analytics, RFM-style ranking and a constrained scenario optimizer.
+- Built a Streamlit research dashboard showing aggregate holdout evidence, customer forecast tiers, product intelligence and scenario policy decisions.
 - Compared five targeting policies under common budget and contact constraints and identified model-implied break-even uplift requirements through sensitivity analysis.
 - Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
 - Audited Dominick's sources and public study evidence; original assignment records and exact cereal experiment dates remain unverified.
