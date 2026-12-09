@@ -11,7 +11,7 @@ TABLES = {
     "household_product_store_day_panel": {
         "path": "household_product_store_day_panel.parquet",
         "columns": [
-            ("household_key", "TEXT"), ("product_id", "TEXT"), ("store_id", "TEXT"), ("day_index", "BIGINT"),
+            ("household_key", "TEXT"), ("PRODUCT_ID", "TEXT"), ("STORE_ID", "TEXT"), ("day_index", "BIGINT"),
             ("source_transaction_rows", "BIGINT"), ("quantity_units_within_product", "DOUBLE PRECISION"),
             ("retailer_receipts", "DOUBLE PRECISION"), ("eligible_quantity_units", "DOUBLE PRECISION"),
             ("price_candidate_quantity", "DOUBLE PRECISION"), ("loyalty_card_price_candidate_weighted", "DOUBLE PRECISION"),
@@ -20,19 +20,19 @@ TABLES = {
             ("price_semantics_status", "TEXT"), ("within_product_only", "BOOLEAN"),
             ("promotion_exposure_join_approved", "BOOLEAN")
         ],
-        "keys": ["household_key", "product_id", "store_id", "day_index"]
+        "keys": ["household_key", "PRODUCT_ID", "STORE_ID", "day_index"]
     },
     "product_store_day_panel": {
         "path": "product_store_day_panel.parquet",
         "columns": [
-            ("product_id", "TEXT"), ("store_id", "TEXT"), ("day_index", "BIGINT"),
+            ("PRODUCT_ID", "TEXT"), ("STORE_ID", "TEXT"), ("day_index", "BIGINT"),
             ("source_transaction_rows", "BIGINT"), ("purchasing_households", "BIGINT"),
             ("quantity_units_within_product", "DOUBLE PRECISION"), ("retailer_receipts", "DOUBLE PRECISION"),
             ("loyalty_card_price_candidate_weighted", "DOUBLE PRECISION"),
             ("non_loyalty_card_price_candidate_weighted", "DOUBLE PRECISION"),
             ("price_semantics_status", "TEXT"), ("promotion_exposure_join_approved", "BOOLEAN")
         ],
-        "keys": ["product_id", "store_id", "day_index"]
+        "keys": ["PRODUCT_ID", "STORE_ID", "day_index"]
     }
 }
 
