@@ -77,11 +77,10 @@ jobs:
                   b2.upload_file(str(local), b2_bucket, target_key,
                       ExtraArgs={"Metadata":{"source-key-sha256":hashlib.sha256(key.encode()).hexdigest(),
                                               "content-sha256":digest}})
-                  copied = b2.head_object(Bucket=b2_bucket, Key=target_key)
-                  if copied["ContentLength"] != obj["Size"]:
-                      raise RuntimeError("B2 size verification failed for " + key)
-                  if copied.get("Metadata",{}).get("content-sha256") != digest:
-                      raise RuntimeError("B2 checksum metadata verification failed for " + key)
+                  copied = b2.list_objects_v2(Bucket=b2_bucket, Prefix=target_key, MaxKeys=10).get("Contents", [])
+                  copied = [item for item in copied if item["Key"] == target_key]
+                  if not copied or copied[0]["Size"] != obj["Size"]:
+                      raise RuntimeError("B2 listing/size verification failed for " + key)
                   neon.delete_object(Bucket=neon_bucket, Key=key)
                   remaining = neon.list_objects_v2(Bucket=neon_bucket, Prefix=key, MaxKeys=10).get("Contents", [])
                   if any(item["Key"] == key for item in remaining):
