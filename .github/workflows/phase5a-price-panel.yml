@@ -1,0 +1,127 @@
+name: Phase 5A — Price semantics audit and eligible product panel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5a-price-panel.yml'
+      - 'scripts/phase5a_price_panel.py'
+      - 'tests/test_phase5a_price_panel.py'
+      - 'docs/PHASE5A_PRICE_PANEL.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase5a-price-panel
+  cancel-in-progress: false
+
+jobs:
+  price-panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'pandas==2.2.3' 'duckdb==1.2.2' boto3
+      - name: Download Phase 2E contract from private Backblaze B2
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os
+          required=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing B2 secrets: "+", ".join(missing))
+          PY
+          mkdir -p data/phase2e reports/phase5a
+          python - <<'PY'
+          import boto3,os
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+            aws_access_key_id=os.environ["B2_KEY_ID"],
+            aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+            region_name=os.environ["B2_REGION"])
+          bucket=os.environ["B2_BUCKET"]
+          key="analytics/complete-journey/phase2e/transaction_analytics_contract.parquet"
+          s3.download_file(bucket,key,"data/phase2e/transaction_analytics_contract.parquet")
+          print("Downloaded",key)
+          PY
+      - name: Run unit tests and build Phase 5A outputs
+        run: |
+          python -m py_compile scripts/phase5a_price_panel.py tests/test_phase5a_price_panel.py
+          python -m unittest discover -s tests -p 'test_phase5a_price_panel.py' -v
+          python scripts/phase5a_price_panel.py --input data/phase2e/transaction_analytics_contract.parquet --output-dir reports/phase5a --memory-limit 4GB --threads 2
+      - name: Validate audit and panel invariants
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          import duckdb
+          root=Path("reports/phase5a")
+          d=json.loads((root/"phase5a_price_semantics_audit.json").read_text(),
+            parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Invalid JSON constant: "+x)))
+          a=d["price_semantics_audit"]
+          if a["price_formula_semantics_selected"] or a["loyalty_status_inferred"] or a["promotion_exposure_join_approved"]:
+            raise SystemExit("A prohibited Phase 5A inference or join was enabled")
+          for key,value in a.items():
+            if isinstance(value,(int,float)) and not math.isfinite(value):
+              raise SystemExit("Non-finite audit value: "+key)
+          panel=d["panel"]
+          if panel["panel_rows"] <= 0: raise SystemExit("Eligible household panel is empty")
+          con=duckdb.connect()
+          p=con.execute("SELECT count(*) n, count(*) FILTER(WHERE price_semantics_status<>'candidate_only_loyalty_status_unresolved') bad, count(*) FILTER(WHERE promotion_exposure_join_approved) promotion FROM read_parquet('reports/phase5a/household_product_store_day_panel.parquet')").fetchone()
+          if p[0] != panel["panel_rows"] or p[1] or p[2]:
+            raise SystemExit("Panel invariant validation failed")
+          print("Phase 5A audit and panel invariants passed",panel)
+          PY
+      - name: Upload derived results to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os
+          required=["AWS_ENDPOINT_URL_S3","AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing Neon secrets: "+", ".join(missing))
+          PY
+          python - <<'PY'
+          import boto3,os
+          from botocore.config import Config
+          from pathlib import Path
+          s3=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+            aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+            region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
+          bucket="profitmath-ai-backup"; prefix="profitmath/complete-journey/phase5a/"
+          files=sorted(p for p in Path("reports/phase5a").glob("*") if p.is_file())
+          files=[p for p in files if p.is_file()]
+          expected={"phase5a_price_semantics_audit.json","household_product_store_day_panel.parquet","product_store_day_panel.parquet"}
+          if {p.name for p in files} != expected:
+            raise SystemExit("Unexpected Phase 5A output set: "+str([p.name for p in files]))
+          for p in files:
+            key=prefix+p.name
+            s3.upload_file(str(p),bucket,key)
+            head=s3.head_object(Bucket=bucket,Key=key)
+            if head["ContentLength"] != p.stat().st_size:
+              raise RuntimeError("Neon size mismatch: "+key)
+            print("Verified Neon object",key,head["ContentLength"])
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase5a-price-panel
+          path: reports/phase5a/*
+          if-no-files-found: error
+          retention-days: 90
