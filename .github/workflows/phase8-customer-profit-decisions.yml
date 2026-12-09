@@ -158,6 +158,17 @@ jobs:
                   for block in iter(lambda: stream.read(8 * 1024 * 1024), b''):
                       h.update(block)
               return h.hexdigest()
+          private_path = Path('reports/phase8_private/optimization_inputs.csv.gz')
+          if not private_path.is_file() or private_path.stat().st_size == 0:
+              raise SystemExit('Private optimizer input is missing before manifest creation')
+          private_metadata = {
+              'object_key': 'profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz',
+              'sha256': digest(private_path),
+              'bytes': private_path.stat().st_size,
+              'row_count': int(report['private_storage']['row_count']),
+              'columns': report['private_storage']['columns'],
+              'contains_household_identifiers': False,
+          }
           manifest = {
               'manifest_schema_version': '1.0.0',
               'analysis_version': report['version'],
@@ -183,6 +194,7 @@ jobs:
                   for path in sorted(root.glob('*')) if path.is_file()
               },
               'private_profile_policy': report['private_storage'],
+              'private_optimization_input': private_metadata,
           }
           (root / 'phase8_run_manifest.json').write_text(
               json.dumps(manifest, indent=2, allow_nan=False), encoding='utf-8'
