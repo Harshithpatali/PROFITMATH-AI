@@ -8,7 +8,7 @@ def q(p):
 
 def run(source: Path, out: Path, memory_limit="4GB", threads=2):
     if not source.is_file() or not source.stat().st_size:
-        raise ValueError("Phase 2E Parquet input missing or empty")
+        raise ValueError("Neon-exported observed-purchase panel CSV missing or empty")
     out.mkdir(parents=True, exist_ok=True)
     temp=out/"duckdb_tmp"
     temp.mkdir(exist_ok=True)
@@ -17,21 +17,14 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
     con.execute(f"SET threads={int(threads)}")
     con.execute("SET preserve_insertion_order=false")
     con.execute(f"SET temp_directory={q(temp)}")
-    con.execute(f"CREATE VIEW tx AS SELECT * FROM read_parquet({q(source)})")
+    con.execute(f"CREATE VIEW tx AS SELECT * FROM read_csv_auto({q(source)},header=true)")
     cols={r[0] for r in con.execute("DESCRIBE tx").fetchall()}
-    required={"PRODUCT_ID","STORE_ID","DAY","household_key","quantity_numeric","sales_value_numeric","product_analytical_class","within_product_unit_demand_eligible","loyalty_card_price_formula_candidate","non_loyalty_card_price_formula_candidate"}
+    required={"PRODUCT_ID","STORE_ID","day_index","quantity_units_within_product","source_transaction_rows","purchasing_households","loyalty_card_price_candidate_weighted","non_loyalty_card_price_candidate_weighted"}
     if required-cols:
         raise ValueError("Missing Phase 2E fields: "+", ".join(sorted(required-cols)))
     con.execute("""CREATE TABLE ranked_days AS
       SELECT day_index,row_number() OVER(ORDER BY day_index) day_rank
-      FROM(
-        SELECT DISTINCT try_cast(DAY AS BIGINT) day_index
-        FROM tx
-        WHERE within_product_unit_demand_eligible AND quantity_numeric>0
-          AND nullif(trim(PRODUCT_ID),'') IS NOT NULL
-          AND nullif(trim(STORE_ID),'') IS NOT NULL
-          AND try_cast(DAY AS BIGINT) IS NOT NULL
-      )""")
+      FROM(SELECT DISTINCT try_cast(day_index AS BIGINT) day_index FROM tx)""")
     n=int(con.execute("SELECT count(*) FROM ranked_days").fetchone()[0])
     if n<40:
         raise ValueError("Fewer than 40 observed DAY indices; chronological study cannot proceed")
@@ -41,21 +34,13 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
     cutoffs=con.execute("SELECT max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?), max(day_index) FILTER(WHERE day_rank=?) FROM ranked_days",[c1,c2,int(math.floor(n*.85))]).fetchone()
     validation_end=int(cutoffs[2])
     con.execute(f"""CREATE TABLE day_panel AS
-      SELECT PRODUCT_ID, STORE_ID, try_cast(DAY AS BIGINT) day_index,
-        sum(quantity_numeric) observed_purchase_day_quantity,
-        count(*) source_transaction_rows,
-        count(DISTINCT household_key) purchasing_households,
-        sum(sales_value_numeric) FILTER(WHERE sales_value_numeric>0) retailer_receipts,
-        sum(quantity_numeric) FILTER(WHERE try_cast(loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL AND try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL) price_quantity,
-        sum(try_cast(loyalty_card_price_formula_candidate AS DOUBLE)*quantity_numeric) FILTER(WHERE try_cast(loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL AND try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL)
-          / nullif(sum(quantity_numeric) FILTER(WHERE try_cast(loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL AND try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL),0) regular_price_candidate,
-        sum(try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE)*quantity_numeric) FILTER(WHERE try_cast(loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL AND try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL)
-          / nullif(sum(quantity_numeric) FILTER(WHERE try_cast(loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL AND try_cast(non_loyalty_card_price_formula_candidate AS DOUBLE) IS NOT NULL),0) discounted_price_candidate
+      SELECT PRODUCT_ID,STORE_ID,try_cast(day_index AS BIGINT) day_index,
+        quantity_units_within_product observed_purchase_day_quantity,
+        source_transaction_rows,purchasing_households,retailer_receipts,
+        loyalty_card_price_candidate_weighted regular_price_candidate,
+        non_loyalty_card_price_candidate_weighted discounted_price_candidate
       FROM tx
-      WHERE within_product_unit_demand_eligible AND quantity_numeric>0
-        AND nullif(trim(PRODUCT_ID),'') IS NOT NULL AND nullif(trim(STORE_ID),'') IS NOT NULL
-        AND try_cast(DAY AS BIGINT) IS NOT NULL AND try_cast(DAY AS BIGINT)<=${validation_end}
-      GROUP BY PRODUCT_ID,STORE_ID,try_cast(DAY AS BIGINT)""")
+      WHERE try_cast(day_index AS BIGINT)<=${validation_end}""")
     con.execute("""CREATE TABLE scored AS
       WITH features AS (
         SELECT p.*,d.day_rank,
@@ -120,8 +105,8 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
         metric_records.append({k:(int(v) if k in ("fold_id","scored_purchase_days","actual_quantity_total","predicted_quantity_total") else (float(v) if math.isfinite(float(v)) else None)) for k,v in r.items()})
     result={
       "phase":"5C","version":"1.0.0",
-      "input":{"file":source.name,"sha256":hashlib.sha256(source.read_bytes()).hexdigest()},
-      "population":{"eligibility":"positive quantity and Phase 2E classified-merchandise eligibility",
+      "input":{"file":source.name,"sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"source":"Neon PostgreSQL profitmath.product_store_day_panel"},
+      "population":{"eligibility":"rows from the curated Phase 5A product_store_day_panel, which contains positive-quantity classified-merchandise purchase days",
         "grain":"PRODUCT_ID x STORE_ID x observed sequential DAY",
         "absence_semantics":"No rows are created for days without an observed purchase; missing days are not zero-demand labels.",
         "quantity_semantics":"Quantity is compared within PRODUCT_ID only."},
