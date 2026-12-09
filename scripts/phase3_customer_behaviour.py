@@ -173,7 +173,7 @@ def main():
       bad=np.flatnonzero(~np.isfinite(pred))[:10].tolist()
       raise SystemExit(f"BG/NBD returned non-finite validation predictions at row indices {bad}")
     scored["bg_nbd_expected_validation_purchase_days"]=pred
-    scored["bg_nnd_zero_frequency_boundary"]=zero_frequency.astype(int)
+    scored["bg_nbd_zero_frequency_boundary"]=zero_frequency.astype(int)
     scored["historical_rate_baseline"]=np.where(scored["T"]>0,scored.frequency/scored["T"]*val_days,0.0)
     scored["zero_baseline"]=0.0
     scored=scored.merge(val,on="household_key",how="left")
