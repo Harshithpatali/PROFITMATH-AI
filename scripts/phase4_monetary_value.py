@@ -41,12 +41,12 @@ def main():
  de=days[di]; ve=days[vi]; horizon=ve-de
  if horizon<=0: raise SystemExit("Invalid validation horizon")
  # One monetary event = one household-day; sum eligible SALES_VALUE lines.
- con.execute(f"""CREATE TABLE dev_events AS SELECT household_key,try_cast(DAY AS BIGINT) day,
+ con.execute(f"""CREATE TABLE dev_events AS SELECT household_key,try_cast(DAY AS BIGINT) day_idx,
  sum(try_cast(SALES_VALUE AS DOUBLE)) receipts FROM tx
  WHERE customer_receipt_value_eligible=true AND nullif(trim(household_key),'') IS NOT NULL
  AND try_cast(DAY AS BIGINT)<={de}
  GROUP BY household_key,try_cast(DAY AS BIGINT) HAVING sum(try_cast(SALES_VALUE AS DOUBLE))>0""")
- d=con.execute("""SELECT household_key,min(day) first_day,max(day) last_day,count(*) purchase_days,
+ d=con.execute("""SELECT household_key,min(day_idx) first_day,max(day_idx) last_day,count(*) purchase_days,
  sum(receipts) observed_receipts,avg(receipts) mean_day_receipts,median(receipts) median_day_receipts
  FROM dev_events GROUP BY household_key""").fetchdf()
  if len(d)<100: raise SystemExit("Too few development households")
@@ -54,7 +54,7 @@ def main():
  d=d[(d.T>0)&(d.frequency>=0)&(d.recency>=0)&(d.recency<=d.T)].copy()
  if len(d)<100 or (d.mean_day_receipts<=0).any() or not np.isfinite(d.mean_day_receipts).all(): raise SystemExit("Invalid monetary cohort")
  v=con.execute(f"""SELECT household_key,count(*) actual_purchase_days,sum(receipts) actual_receipts FROM (
- SELECT household_key,try_cast(DAY AS BIGINT) day,sum(try_cast(SALES_VALUE AS DOUBLE)) receipts
+ SELECT household_key,try_cast(DAY AS BIGINT) day_idx,sum(try_cast(SALES_VALUE AS DOUBLE)) receipts
  FROM tx WHERE customer_receipt_value_eligible=true AND nullif(trim(household_key),'') IS NOT NULL
  AND try_cast(DAY AS BIGINT)>{de} AND try_cast(DAY AS BIGINT)<={ve}
  GROUP BY household_key,try_cast(DAY AS BIGINT) HAVING sum(try_cast(SALES_VALUE AS DOUBLE))>0)
