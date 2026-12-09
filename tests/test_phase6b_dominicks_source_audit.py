@@ -35,7 +35,7 @@ class DominicksSourceAuditTests(unittest.TestCase):
                 ],
                 columns=["store", "upc", "week", "move", "price", "qu", "profit", "sale", "ok"],
             )
-            valid, diagnostics = prepare_category(frame, zones)
+            valid, activity, diagnostics = prepare_category(frame, zones)
             self.assertEqual(diagnostics["period_rows_before_ok_filter"], 5)
             self.assertEqual(diagnostics["ok_valid_rows"], 4)
             self.assertEqual(diagnostics["ok_excluded_rows"], 1)
@@ -49,8 +49,12 @@ class DominicksSourceAuditTests(unittest.TestCase):
             [
                 (2, 4, 121, 100, 2.00, 1),
                 (2, 5, 121, 100, 2.20, 1),
+                (2, 6, 121, 100, 2.10, 1),
+                (2, 7, 121, 100, 2.05, 1),
                 (2, 4, 122, 100, 2.00, 0),
                 (2, 5, 122, 100, 2.20, 2),
+                (2, 6, 122, 100, 2.10, 1),
+                (2, 7, 122, 100, 2.05, 1),
             ],
             columns=["zone", "store", "week", "upc", "unit_price", "move"],
         )
