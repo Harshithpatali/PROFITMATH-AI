@@ -164,3 +164,34 @@ Run the workflow [Phase 8 — Customer, Product and Profit Decision Intelligence
 - A stakeholder dashboard may now be built as a research interface, but must prominently disclose the forecast error, receipt/profit boundary and scenario-only decision assumptions.
 
 **Portfolio positioning:** Phase 8 demonstrates how forecasts, descriptive product intelligence, transparent unit economics, break-even analysis and constrained optimization can be connected into a retail decision-support research prototype.
+
+## Category-level sales forecasting extension
+
+Phase 8 now builds a daily receipt series for each classified-merchandise department/commodity category using only eligible positive `SALES_VALUE` records through the frozen development cutoff (`DAY <= 604`). It compares two simple forecast baselines:
+
+- trailing mean of the most recent 28 observed DAY-index values;
+- seasonal-naive repetition of the last seven observed DAY-index values.
+
+The candidates are compared using three expanding-window validation folds contained entirely inside the 604-day development period. The method with the lowest pooled weighted absolute percentage error (WAPE) is selected, then used to forecast 107 sequential DAY-index units by department/commodity.
+
+Output: `phase8_product_category_forecast.csv`. The summary records the fold dates, candidate errors and selected method. This is a category-level retailer-receipt forecast, not an individual UPC forecast, unit-demand forecast or product-profit forecast. The seven-index candidate is included only as a baseline and is selected only if validation supports it. This extension has no separate sealed holdout because the original final holdout is consumed; it must be described as development-validated rather than final-holdout validated.
+
+## Interactive scenario optimization
+
+The workflow creates a separate compressed optimization input file with three columns only: forecast receipts, forecast tier and RFM priority score. It contains **no household identifier**, and is uploaded to restricted object storage separately from the public aggregate GitHub Actions artifact.
+
+The Streamlit dashboard reads that private file with a read-only object-storage credential. A stakeholder can adjust response multiple, gross margin, incremental variable cost, baseline redemption, retailer discount funding, campaign cost, budget share and contact share, then rerun the same MILP objective and constraints.
+
+The dashboard displays aggregate totals and offer-depth counts only. It does not display, download or export selected household rows or a campaign contact list. This is interactive scenario re-optimization over existing forecast profiles; it is not new-household live scoring and it does not estimate new causal uplift.
+
+The private profile file contains individual forecast amounts even though IDs are removed. Keep it in restricted object storage, do not include it in public artifacts, and use a dedicated read-only credential for the dashboard.
+
+## Better economics: assumption register and experiment design
+
+The assumptions file now labels the source and evidence status of every important commercial input. The current uplift curves, margin, variable operating cost, redemption share, discount funding share and campaign cost remain **illustrative**. The dashboard lets a stakeholder change them for scenario analysis but does not silently replace them with inferred values.
+
+A separate household-randomized experiment design is documented in [Promotion Experiment Design](PROMOTION_EXPERIMENT_DESIGN.md). The proposed pilot has a no-offer control and 5%, 10% and 15% offer arms, with randomization stratified by forecast tier and pre-period purchase-frequency band. The primary analysis is intention-to-treat, not coupon redeemer versus non-redeemer.
+
+A sample-size helper requires the user to supply a measured pre-period outcome standard deviation and a business-selected minimum detectable effect (MDE). It does not invent either input or calculate sample size from the optimizer's assumed uplift. It is a normal-approximation two-arm comparison helper; a four-arm campaign needs multiplicity control and allowance for attrition.
+
+No randomized experiment has been run. The response assumptions are still not causal estimates, and all positive scenario contribution remains simulated rather than observed profit.
