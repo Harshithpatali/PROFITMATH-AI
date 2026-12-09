@@ -51,7 +51,7 @@ def main():
  FROM dev_events GROUP BY household_key""").fetchdf()
  if len(d)<100: raise SystemExit("Too few development households")
  d["frequency"]=d.purchase_days-1; d["recency"]=d.last_day-d.first_day; d["T"]=de-d.first_day
- d=d[(d.T>0)&(d.frequency>=0)&(d.recency>=0)&(d.recency<=d.T)].copy()
+ d=d[(d["T"]>0)&(d["frequency"]>=0)&(d["recency"]>=0)&(d["recency"]<=d["T"])].copy()
  if len(d)<100 or (d.mean_day_receipts<=0).any() or not np.isfinite(d.mean_day_receipts).all(): raise SystemExit("Invalid monetary cohort")
  v=con.execute(f"""SELECT household_key,count(*) actual_purchase_days,sum(receipts) actual_receipts FROM (
  SELECT household_key,try_cast(DAY AS BIGINT) day_idx,sum(try_cast(SALES_VALUE AS DOUBLE)) receipts
@@ -65,7 +65,7 @@ def main():
  for penalty in [0.01,0.1,1.0]:
   m=BetaGeoFitter(penalizer_coef=penalty)
   try:
-   m.fit(s.frequency.to_numpy(dtype=np.int64),s.recency.to_numpy(float),s.T.to_numpy(float),verbose=False)
+   m.fit(s.frequency.to_numpy(dtype=np.int64),s.recency.to_numpy(float),s["T"].to_numpy(float),verbose=False)
    if np.isfinite(m.params_.to_numpy(float)).all() and (m.params_>0).all(): bg=m; break
    fit_errors.append(str(penalty)+": invalid parameters")
   except Exception as e: fit_errors.append(str(penalty)+": "+type(e).__name__+": "+str(e))
