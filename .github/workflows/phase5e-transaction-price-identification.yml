@@ -59,8 +59,8 @@ jobs:
           root.mkdir(parents=True,exist_ok=True)
           archive=root/"complete-journey-raw.tar.gz"
           checksum=root/"complete-journey-raw.tar.gz.sha256"
-          b2.download_file(os.environ["B2_BUCKET"],"raw/complete-journey/phase1/complete-journey-raw.tar.gz",str(archive))
-          b2.download_file(os.environ["B2_BUCKET"],"raw/complete-journey/phase1/complete-journey-raw.tar.gz.sha256",str(checksum))
+          b2.download_file("profitmath-ai-backup","raw/complete-journey/phase1/complete-journey-raw.tar.gz",str(archive))
+          b2.download_file("profitmath-ai-backup","raw/complete-journey/phase1/complete-journey-raw.tar.gz.sha256",str(checksum))
           expected=re.search(r"([0-9a-fA-F]{64})",checksum.read_text(encoding="utf-8"))
           if not expected:
               raise SystemExit("Phase 1 SHA-256 sidecar is invalid")
@@ -142,8 +142,8 @@ jobs:
               raise RuntimeError("Neon Object Storage size verification failed")
           print("Verified Neon object",neon_key)
           b2_key="derived/complete-journey/phase5e/"+support.name
-          b2.upload_file(str(support),os.environ["B2_BUCKET"],b2_key)
-          objects=b2.list_objects_v2(Bucket=os.environ["B2_BUCKET"],Prefix=b2_key,MaxKeys=10).get("Contents",[])
+          b2.upload_file(str(support),"profitmath-ai-backup",b2_key)
+          objects=b2.list_objects_v2(Bucket="profitmath-ai-backup",Prefix=b2_key,MaxKeys=10).get("Contents",[])
           if not any(item["Key"]==b2_key and item["Size"]==support.stat().st_size for item in objects):
               raise RuntimeError("Backblaze B2 object verification failed")
           print("Verified Backblaze B2 object",b2_key)
