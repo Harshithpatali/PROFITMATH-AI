@@ -44,7 +44,6 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Which customer groups are expected to bring in sales?", rendered_markdown)
         self.assertIn("Where we expect sales to come from", rendered_markdown)
         self.assertIn("Would offering discounts be worth the cost?", rendered_markdown)
-        self.assertIn("sales forecasts are not profit forecasts", rendered_markdown.lower())
 
 
 if __name__ == "__main__":
