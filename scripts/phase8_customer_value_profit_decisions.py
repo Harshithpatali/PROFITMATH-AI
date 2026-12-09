@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Phase 8: customer, product and scenario contribution decision intelligence.
 
-Uses only the frozen Phase 4B development window (DAY <= 604). Customer-level
-profiles remain in memory; only aggregate outputs are written.
+Uses only the frozen Phase 4B development window (DAY <= 604). Public reports
+are aggregate-only. A separate identifier-free forecast vector is written for
+restricted object storage so the dashboard can rerun aggregate MILP scenarios.
 """
 from __future__ import annotations
 
@@ -868,7 +869,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     ]
     summary = {
         "phase": "8",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "status": "completed_customer_product_and_scenario_decision_analysis",
         "source": {
             "input_file": input_path.name,
