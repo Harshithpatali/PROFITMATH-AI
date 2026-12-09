@@ -37,7 +37,7 @@ jobs:
           name: profitmath-phase2e-analytical-contract
           repository: Harshithpatali/PROFITMATH-AI
           run-id: 48140374658
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           path: data/phase2e
       - name: Verify downloaded Phase 2E contract
         run: |
