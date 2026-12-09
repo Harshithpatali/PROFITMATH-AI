@@ -407,5 +407,97 @@
       10,
       15
     ]
-  }
+  },
+  "top_products": [
+    {
+      "product_id": "1029743",
+      "department": "GROCERY",
+      "commodity": "FLUID MILK PRODUCTS",
+      "retailer_receipts": 33652,
+      "households": 1291,
+      "native_quantity_sum": 14133,
+      "unit_eligible_transactions": 11967
+    },
+    {
+      "product_id": "1082185",
+      "department": "PRODUCE",
+      "commodity": "TROPICAL FRUIT",
+      "retailer_receipts": 24598.92,
+      "households": 2000,
+      "native_quantity_sum": 25727,
+      "unit_eligible_transactions": 24786
+    },
+    {
+      "product_id": "916122",
+      "department": "MEAT",
+      "commodity": "CHICKEN",
+      "retailer_receipts": 24224.4,
+      "households": 1060,
+      "native_quantity_sum": 5831,
+      "unit_eligible_transactions": 3652
+    },
+    {
+      "product_id": "1106523",
+      "department": "GROCERY",
+      "commodity": "FLUID MILK PRODUCTS",
+      "retailer_receipts": 22869.67,
+      "households": 975,
+      "native_quantity_sum": 9620,
+      "unit_eligible_transactions": 8191
+    },
+    {
+      "product_id": "995242",
+      "department": "GROCERY",
+      "commodity": "FLUID MILK PRODUCTS",
+      "retailer_receipts": 21689.09,
+      "households": 1366,
+      "native_quantity_sum": 17984,
+      "unit_eligible_transactions": 10321
+    },
+    {
+      "product_id": "5569230",
+      "department": "GROCERY",
+      "commodity": "SOFT DRINKS",
+      "retailer_receipts": 19745.93,
+      "households": 890,
+      "native_quantity_sum": 6432,
+      "unit_eligible_transactions": 3976
+    },
+    {
+      "product_id": "844179",
+      "department": "MEAT",
+      "commodity": "BEEF",
+      "retailer_receipts": 16436.04,
+      "households": 1038,
+      "native_quantity_sum": 4465,
+      "unit_eligible_transactions": 3240
+    },
+    {
+      "product_id": "1127831",
+      "department": "PRODUCE",
+      "commodity": "BERRIES",
+      "retailer_receipts": 16038.16,
+      "households": 1251,
+      "native_quantity_sum": 7363,
+      "unit_eligible_transactions": 5115
+    },
+    {
+      "product_id": "1044078",
+      "department": "MEAT",
+      "commodity": "BEEF",
+      "retailer_receipts": 15942.77,
+      "households": 1008,
+      "native_quantity_sum": 5130,
+      "unit_eligible_transactions": 3423
+    },
+    {
+      "product_id": "1133018",
+      "department": "GROCERY",
+      "commodity": "FLUID MILK PRODUCTS",
+      "retailer_receipts": 12260.09,
+      "households": 991,
+      "native_quantity_sum": 10189,
+      "unit_eligible_transactions": 6068
+    }
+  ]
 }
