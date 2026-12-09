@@ -76,3 +76,16 @@ For local Neon testing, create an untracked .streamlit/secrets.toml using the sa
 The dashboard workflow compiles app.py, validates the aggregate snapshot for required fields and absence of household-level identifiers, then launches the app with Streamlit's AppTest harness.
 
 [Dashboard CI workflow](../.github/workflows/phase8-dashboard-check.yml) · [previous successful dashboard smoke test](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
+
+
+## Plain-language stakeholder experience
+
+The dashboard is organised around business questions rather than statistical terminology:
+
+- **At a glance:** the main findings and plain-English forecast accuracy explanations.
+- **Customer groups:** explains that the highest forecast-sales group accounts for a share of predicted retailer receipts, not customer count or profit. The groups are forecast-receipt terciles among positive-forecast households.
+- **Products:** ranks recorded merchandise sales and explains the distinction between sales and product profit.
+- **Promotions:** compares illustrative promotion strategies, explains why the optimiser may recommend no action, and labels uplift multipliers as assumptions rather than measured customer response.
+- **How it works:** expandable explanations define the statistical and optimisation steps without requiring stakeholders to know the technical terms.
+
+The interface does not change the model, training data, selected thresholds or evaluation results. It changes only how the existing evidence is presented.
