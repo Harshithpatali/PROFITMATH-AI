@@ -16,8 +16,8 @@ def worked_example_checks() -> dict:
          "expected_regular_shelf_price": 1.39, "expected_loyalty_price": 1.39},
         {"line": 2, "quantity": 2.0, "sales_value": 2.0, "retail_disc": -1.34, "coupon_match_disc": 0.0,
          "expected_regular_shelf_price": 1.67, "expected_loyalty_price": 1.0},
-        {"line": 3, "quantity": 2.0, "sales_value": 2.89, "retail_disc": -0.45, "coupon_match_disc": 0.0,
-         "expected_regular_shelf_price": 1.67, "expected_loyalty_price": 1.445},
+        {"line": 3, "quantity": 2.0, "sales_value": 2.89, "retail_disc": 0.0, "coupon_match_disc": -0.45,
+         "expected_regular_shelf_price": 1.67, "expected_loyalty_price": 1.67},
     ]
     checks = []
     for row in rows:
