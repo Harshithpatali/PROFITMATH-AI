@@ -41,6 +41,7 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
         "phase8_uplift_sensitivity.csv",
         "phase8_break_even_uplift.csv",
         "phase8_product_category_forecast.csv",
+        "phase8_run_manifest.json",
     }
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw_zip))
@@ -53,6 +54,7 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
             raise ValueError("The uploaded ZIP is missing: " + ", ".join(sorted(missing)))
 
         summary = json.loads(archive.read("phase8_summary.json"))
+        run_manifest = json.loads(archive.read("phase8_run_manifest.json"))
         return {
             "phase4b_holdout_metrics": pd.DataFrame(holdout_metrics),
             "customer_segments": pd.read_csv(archive.open("phase8_customer_segment_summary.csv")),
@@ -64,6 +66,7 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
             "sensitivity": pd.read_csv(archive.open("phase8_uplift_sensitivity.csv")),
             "break_even": pd.read_csv(archive.open("phase8_break_even_uplift.csv")),
             "summary": summary,
+            "run_manifest": run_manifest,
             "constraints": {
                 "decision_population": summary["customer_intelligence"]["positive_forecast_decision_population"],
                 "budget_cap_dataset_units": summary["economics"]["budget_cap"],
@@ -115,6 +118,7 @@ def read_neon_phase8_objects(
         "phase8_uplift_sensitivity.csv",
         "phase8_break_even_uplift.csv",
         "phase8_product_category_forecast.csv",
+        "phase8_run_manifest.json",
     )
     objects: dict[str, bytes] = {}
     for filename in filenames:
@@ -453,6 +457,14 @@ tab_overview, tab_forecast, tab_customers, tab_products, tab_optimization, tab_m
 
 with tab_overview:
     st.markdown("### At a glance")
+    run_manifest = data.get("run_manifest")
+    if run_manifest:
+        github_meta = run_manifest.get("github", {})
+        st.caption(
+            f"Analysis version {run_manifest.get('analysis_version', 'unknown')} · "
+            f"generated {run_manifest.get('created_at_utc', 'timestamp unavailable')} · "
+            f"revision {str(github_meta.get('commit_sha', 'unknown'))[:8]}"
+        )
     st.write(
         "Start here for the business picture. Open **Forecast** to see expected future sales and "
         "how the forecasts performed on a later test period. Open **Optimization** to see whether "
