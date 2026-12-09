@@ -3,7 +3,7 @@ name: Phase 5B — Price response pre-modelling audit
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, phase5b-pre-modeling-audit]
     paths:
       - '.github/workflows/phase5b-pre-modeling-audit.yml'
       - 'scripts/phase5b_pre_modeling_audit.py'
