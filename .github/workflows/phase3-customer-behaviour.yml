@@ -34,14 +34,14 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          keys=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
+          keys=["B2_KEY_ID","B2_APPLICATION_KEY","B2_BUCKET"]
           missing=[k for k in keys if not os.getenv(k)]
           if missing: raise SystemExit("Missing B2 secrets: "+", ".join(missing))
           PY
           mkdir -p data/phase2e reports/phase3
           python - <<'PY'
           import boto3,os
-          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+          s3=boto3.client("s3",endpoint_url="https://s3.us-east-005.backblazeb2.com",
             aws_access_key_id=os.environ["B2_KEY_ID"],
             aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
             region_name="us-east-005")
