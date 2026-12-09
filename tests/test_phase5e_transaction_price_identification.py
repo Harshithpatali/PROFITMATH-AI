@@ -93,5 +93,5 @@ class Phase5ETests(unittest.TestCase):
                 read_phase5d(reference)
 
 
-if ___called__=="__main__":
+if __name__=="__main__":
     unittest.main()
