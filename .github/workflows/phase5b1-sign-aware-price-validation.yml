@@ -79,36 +79,52 @@ jobs:
           test -s reports/phase5b1/phase5b1_sign_aware_price_validation.json
           test -s reports/phase5b1/retail_disc_sign_reconciliation.csv
           test -s reports/phase5b1/product_store_price_history.csv
-      - name: Validate decisions and upload derived outputs to private Neon Object Storage
+      - name: Keep small outputs in Neon and route large outputs to Backblaze B2
         env:
           AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: ${{ secrets.AWS_REGION }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
-          python - <<'PY'
-          import os,json,boto3
-          from pathlib import Path
-          from botocore.config import Config
-          root=Path("reports/phase5b1")
-          audit=json.loads((root/"phase5b1_sign_aware_price_validation.json").read_text())
-          if audit["price_semantics"]["formula_selected"] or audit["price_semantics"]["household_loyalty_status_inferred"]:
-              raise SystemExit("Price formula or household status gate was incorrectly opened")
-          if any(audit["modeling_gates"].values()):
-              raise SystemExit("A blocked modelling gate was incorrectly opened")
-          client=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
-              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
-              aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-              region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
-          for name in audit["outputs"]:
-              path=root/name
-              key="profitmath/complete-journey/phase5b1/"+name
-              client.upload_file(str(path),"profitmath-ai-backup",key)
-              size=client.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]
-              if size!=path.stat().st_size:
-                  raise RuntimeError("Neon object verification failed: "+name)
-              print("Verified",key,size)
-          PY
+                    import os,json,boto3
+                    from pathlib import Path
+                    from botocore.config import Config
+                    root=Path("reports/phase5b1")
+                    audit=json.loads((root/"phase5b1_sign_aware_price_validation.json").read_text())
+                    if audit["price_semantics"]["formula_selected"] or audit["price_semantics"]["household_loyalty_status_inferred"]:
+                        raise SystemExit("Price formula or household status gate was incorrectly opened")
+                    if any(audit["modeling_gates"].values()):
+                        raise SystemExit("A blocked modelling gate was incorrectly opened")
+                    cfg=Config(s3={"addressing_style":"path"})
+                    neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+                        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                        region_name=os.environ["AWS_REGION"],config=cfg)
+                    b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+                        aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+                        region_name=os.environ["B2_REGION"],config=cfg)
+                    for name in audit["outputs"]:
+                        path=root/name
+                        if not path.is_file(): raise SystemExit("Missing output: "+name)
+                        if path.stat().st_size<=1_000_000:
+                            key="profitmath/complete-journey/phase5b1/"+name
+                            neon.upload_file(str(path),"profitmath-ai-backup",key)
+                            size=neon.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]
+                            if size!=path.stat().st_size:
+                                raise RuntimeError("Neon size mismatch: "+name)
+                            print("Verified small Neon object",key,size)
+                        else:
+                            key="derived/complete-journey/phase5b1/"+name
+                            b2.upload_file(str(path),os.environ["B2_BUCKET"],key)
+                            listed=b2.list_objects_v2(Bucket=os.environ["B2_BUCKET"],Prefix=key,MaxKeys=10).get("Contents",[])
+                            if not any(x["Key"]==key and x["Size"]==path.stat().st_size for x in listed):
+                                raise RuntimeError("B2 object verification failed: "+name)
+                            print("Verified large B2 object",key)
+          
       - name: Upload GitHub review artifact
         uses: actions/upload-artifact@v4
         with:
