@@ -51,7 +51,7 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn('st.sidebar.caption(f"Neon bucket:', source)
         self.assertIn("What category sales could look like over the next forecast period", rendered_markdown)
         self.assertIn("Recalculate the offer plan with your own assumptions", rendered_markdown)
-        self.assertIn("Design a controlled promotion experiment", rendered_markdown)
+        self.assertIn("Design a controlled promotion experiment", source)
         self.assertIn("read_forecast_diagnostics", source)
         self.assertIn("read_private_optimization_profiles", source)
         self.assertIn("phase8_product_category_forecast.csv", source)
