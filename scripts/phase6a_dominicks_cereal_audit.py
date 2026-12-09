@@ -155,7 +155,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
         "category":"cer — ready-to-eat breakfast cereals; hot cereals are in the separate oat category",
         "movement_file":"wcer.zip","upc_file":"upccer.csv",
         "movement_sha256":sha(movement_zip),"upc_sha256":sha(upc_csv),
-        "manual_reference":{"expected_upcs":490,"expected_movement_observations":6417055,"first_week":1,"last_week":399}},
+        "manual_reference":{"expected_upcs":490,"first_week":1,"last_week":399}},
       "upc_inventory":{"rows":int(upc_row_count),"unique_upcs":int(upc_distinct_count),
         "text_encoding":upc_text_encoding,"normalized_to_utf8":upc_for_query!=upc_csv},
       "movement_inventory":inventory,
