@@ -1,0 +1,108 @@
+name: Phase 4 — Monetary Customer Value and Expected Retailer Receipts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase4-monetary-value.yml'
+      - 'scripts/phase4_monetary_value.py'
+permissions:
+  contents: read
+concurrency:
+  group: profitmath-phase4-monetary-value
+  cancel-in-progress: false
+jobs:
+  monetary-value:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'numpy==1.26.4' 'pandas==2.2.3' 'scipy==1.14.1' 'duckdb==1.2.2' 'lifetimes==0.11.3' boto3
+      - name: Download Phase 2E analytical contract from private Backblaze B2
+        env:
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os
+          required=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing B2 secrets: "+", ".join(missing))
+          PY
+          mkdir -p data/phase2e reports/phase4
+          python - <<'PY'
+          import boto3,os
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+            aws_access_key_id=os.environ["B2_KEY_ID"],
+            aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+            region_name=os.environ["B2_REGION"])
+          b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase2e/"
+          for name in ["transaction_analytics_contract.parquet","phase2e_analytical_contract.json"]:
+            key=prefix+name; s3.download_file(b,key,"data/phase2e/"+name); print("Downloaded",key)
+          PY
+      - name: Build monetary diagnostics and validation forecasts
+        run: |
+          python -m py_compile scripts/phase4_monetary_value.py
+          python scripts/phase4_monetary_value.py --input data/phase2e/transaction_analytics_contract.parquet --output-dir reports/phase4
+          test -s reports/phase4/phase4_monetary_value_summary.json
+          test -s reports/phase4/development_monetary_customer_summary.csv
+          test -s reports/phase4/monetary_validation_predictions.csv
+      - name: Validate metrics and sealed holdout
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          d=json.loads(Path("reports/phase4/phase4_monetary_value_summary.json").read_text(),
+            parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Invalid JSON constant: "+x)))
+          if d["time_index"]["final_holdout_customer_rows_materialized"] is not False:
+            raise SystemExit("Final holdout must remain untouched")
+          if d["gamma_gamma"]["fitted"] and not d["gamma_gamma"]["independence_screen_passed"]:
+            raise SystemExit("Gamma-Gamma fitted without passing independence screen")
+          for model,ms in d["validation_metrics_retailer_receipts"].items():
+            for key in ["mae","rmse","mean_error_pred_minus_actual","predicted_total"]:
+              if not math.isfinite(ms[key]): raise SystemExit(f"Non-finite {model}.{key}")
+          print("Phase 4 metrics, JSON and sealed-holdout checks passed")
+          print("Gamma-Gamma fitted:",d["gamma_gamma"]["fitted"])
+          PY
+      - name: Upload derived results to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import boto3,os
+          from botocore.config import Config
+          from pathlib import Path
+          required=["AWS_ENDPOINT_URL_S3","AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing Neon secrets: "+", ".join(missing))
+          s3=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+            aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+            region_name=os.environ["AWS_REGION"],config=Config(s3={"addressing_style":"path"}))
+          bucket="profitmath-ai-backup"; prefix="profitmath/complete-journey/phase4/"
+          files=sorted(p for p in Path("reports/phase4").glob("*") if p.is_file())
+          if len(files)!=3: raise SystemExit(f"Expected 3 outputs, found {len(files)}")
+          for p in files:
+            key=prefix+p.name; s3.upload_file(str(p),bucket,key)
+            head=s3.head_object(Bucket=bucket,Key=key)
+            if head["ContentLength"]!=p.stat().st_size: raise RuntimeError("Neon size mismatch: "+key)
+            print("Verified Neon object",key,head["ContentLength"])
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase4-monetary-value
+          path: reports/phase4/*
+          if-no-files-found: error
+          retention-days: 90
