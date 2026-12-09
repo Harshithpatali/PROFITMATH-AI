@@ -26,11 +26,11 @@ jobs:
           pip install duckdb pandas numpy scipy lifetimes==0.11.3 boto3
       - name: Download Phase 2E contract from private Backblaze B2
         env:
-          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_ENDPOINT: \${{ secrets.BACKBLAZE_B2_ENDPOINT }}
-          B2_REGION: \${{ secrets.BACKBLAZE_B2_REGION }}
-          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
           python - <<'PY'
           import os
@@ -41,10 +41,10 @@ jobs:
           mkdir -p data/phase2e reports/phase3
           python - <<'PY'
           import boto3,os
-          s3=boto3.client("s3",endpoint_url="https://s3.us-east-005.backblazeb2.com",
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
             aws_access_key_id=os.environ["B2_KEY_ID"],
             aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-            region_name="us-east-005")
+            region_name=os.environ["B2_REGION"])
           b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase2e/"
           for name in ["transaction_analytics_contract.parquet","phase2e_analytical_contract.json"]:
             key=prefix+name; s3.download_file(b,key,"data/phase2e/"+name)
@@ -60,19 +60,19 @@ jobs:
           test -s reports/phase3/bg_nbd_validation_predictions.csv
       - name: Upload Phase 3 reports to private Backblaze B2
         env:
-          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_ENDPOINT: \${{ secrets.BACKBLAZE_B2_ENDPOINT }}
-          B2_REGION: \${{ secrets.BACKBLAZE_B2_REGION }}
-          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
         run: |
           python - <<'PY'
           import boto3,os
           from pathlib import Path
-          s3=boto3.client("s3",endpoint_url="https://s3.us-east-005.backblazeb2.com",
+          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
             aws_access_key_id=os.environ["B2_KEY_ID"],
             aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-            region_name="us-east-005")
+            region_name=os.environ["B2_REGION"])
           b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase3/"
           for p in sorted(Path("reports/phase3").glob("*")):
             if not p.is_file(): continue
