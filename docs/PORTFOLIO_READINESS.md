@@ -27,9 +27,9 @@ This document distinguishes completed repository capabilities from research obje
 
 ### 2. Strengthen customer-model evaluation
 
-Use at least several rolling chronological cutoffs, with a final untouched period retained for a single final assessment after model selection. Compare BG/NBD to historical-rate, cohort-rate and simple repeat-rate baselines. Report MAE, RMSE, aggregate bias, calibration by predicted-frequency band, segment-level errors, parameter stability and bootstrap uncertainty.
+Phase 4B has completed four expanding-window folds through 85% of the ordered DAY indices. Purchase-day BG/NBD achieved mean fold MAE 3.7566 versus 3.8803 for the historical-rate baseline. For retailer receipts, historical purchase rate × customer mean had mean fold MAE 150.2459 and was the best candidate available in all four folds. The BG/NBD × Gamma-Gamma candidate passed its fold-specific screen in only two folds and was not eligible for cross-fold selection.
 
-For monetary forecasts, test Gamma-Gamma assumptions and fit stability at each development cutoff. Compare customer-level and aggregate receipt forecasts with simple monetary baselines. Explicitly identify that `SALES_VALUE` represents retailer receipts, not profit.
+The final 15% remains sealed. After the model and decision rule are frozen, run one final assessment on that untouched interval. Continue checking calibration, segment stability and bootstrap uncertainty. Explicitly identify that SALES_VALUE represents retailer receipts, not profit.
 
 ### 3. Gate the Dominick's experiment replication
 
@@ -83,4 +83,4 @@ The interface should show data provenance, model version, validation window, bas
 - "Causal price elasticity" from the current Complete Journey observational panel.
 - "Randomized treatment effect" from inferred or unverified Dominick's labels.
 - "Actual ROI" or "profit uplift" based only on assumed costs or observational associations.
-- "End-to-end profit optimization platform" before the optimizer is implemented and benchmarked.
+- "Production-ready profit optimization" or actual profit uplift until the response model is experimentally supported, the operating-cost ledger is retailer-verified, and the decision policy passes an out-of-time assessment.
