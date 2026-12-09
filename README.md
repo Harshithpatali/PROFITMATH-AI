@@ -105,4 +105,9 @@ See [Phase 5E — Transaction-level price reconstruction and identification evid
 
 ## Phase 6A — Dominick's experimental pricing feasibility
 
-See [Phase 6A — Dominick's experimental pricing feasibility and replication protocol](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md). The published literature documents two randomized EDLP/Hi-Lo field studies: Study 1 randomized stores within category; Study 2 randomized all 86 stores into 29 EDLP, 29 control and 28 Hi-Lo stores. The public movement-file manual does not document an explicit treatment-assignment roster or the exact experiment calendar weeks. The Kilts Center restricts the dataset to academic research, so written clarification is required before using it in this public portfolio. No Dominick's data have been acquired or analyzed, and no causal model is approved by this phase.
+See [Phase 6A — Dominick's experimental pricing feasibility and replication protocol](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md). The published literature documents two randomized EDLP/Hi-Lo field studies: Study 1 randomized stores within category; Study 2 randomized all 86 stores into 29 EDLP, 29 control and 28 Hi-Lo stores. The public movement-file schema does not contain an explicit original treatment-assignment roster. The project proceeds as personal, non-commercial research using the published mixture-recovery method; raw data stay in private storage and are not redistributed. No causal model is approved by this feasibility phase.
+
+
+## Phase 6B — Dominick's source acquisition and support audit
+
+See [Phase 6B — Dominick's source acquisition and price-support audit](docs/PHASE6B_DOMINICKS_SOURCE_AUDIT.md). The workflow downloads official Dominick's movement and UPC files for Analgesics, Cheeses, Cereals and Snack Crackers, applies the 1992–1993 window, validates `OK` flags and store-zone mappings, and audits store activity and the paper's greater-than-3% price-coordinate screen. Raw source files are stored privately in Backblaze B2; aggregate audit outputs are stored in private Neon Object Storage. Phase 6B does not yet reconstruct treatment labels or estimate elasticity.
