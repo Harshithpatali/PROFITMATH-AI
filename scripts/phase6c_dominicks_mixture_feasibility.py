@@ -14,6 +14,17 @@ TOP_K = (4, 6, 8, 10, 12, 16, 20)
 MINIMUM_COMPLETE_ROWS_SCREEN = 200
 
 
+def demean_zone_week_upc_log_prices(frame: pd.DataFrame) -> pd.DataFrame:
+    required = {"zone", "week", "upc", "log_unit_price"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError("Missing fields for zone-week-UPC price demeaning: " + ", ".join(sorted(missing)))
+    result = frame.copy()
+    means = result.groupby(["zone", "week", "upc"], observed=True)["log_unit_price"].transform("mean")
+    result["demeaned_log_unit_price"] = result["log_unit_price"] - means
+    return result
+
+
 def coordinate_screen(valid: pd.DataFrame, activity: pd.DataFrame,
                       store_activity: pd.DataFrame, eligible_upcs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     coordinate_rows = []
@@ -39,9 +50,10 @@ def coordinate_screen(valid: pd.DataFrame, activity: pd.DataFrame,
             ["store", "week", "upc", "log_unit_price"]
         ].copy()
         zvalid["upc"] = zvalid["upc"].astype(str)
+        zvalid = demean_zone_week_upc_log_prices(zvalid.assign(zone=zone))
         if zvalid.duplicated(["store", "week", "upc"]).any():
             raise ValueError(f"Duplicate store-week-UPC price coordinates in zone {zone}")
-        matrix = zvalid.pivot(index=["store", "week"], columns="upc", values="log_unit_price")
+        matrix = zvalid.pivot(index=["store", "week"], columns="upc", values="demeaned_log_unit_price")
         full_index = pd.MultiIndex.from_frame(store_week_keys, names=["store", "week"])
         matrix = matrix.reindex(index=full_index, columns=candidates)
         coord_meta = zone_upcs.set_index("upc")["qualifying_zone_weeks"].to_dict()
