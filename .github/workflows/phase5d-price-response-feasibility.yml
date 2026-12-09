@@ -9,6 +9,7 @@ on:
       - 'scripts/phase5d_price_response_feasibility.py'
       - 'tests/test_phase5d_price_response_feasibility.py'
       - 'docs/PHASE5D_PRICE_RESPONSE_FEASIBILITY.md'
+      - 'README.md'
 
 permissions:
   contents: read
