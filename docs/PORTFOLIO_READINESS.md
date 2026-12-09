@@ -8,79 +8,75 @@ This document distinguishes completed repository capabilities from research obje
 |---|---|---|
 | Source integrity | Source identity, acquisition date, byte size, SHA-256, schema and license/use review | Implemented for current acquisition workflows; maintain manifests |
 | Analytical contract | Documented row eligibility, key/grain checks and leakage-safe time boundaries | Implemented |
-| Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | Phase 4B adds four rolling-origin purchase-day validation folds through 85% of ordered DAY indices; final 15% remains sealed |
-| Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Phase 4B evaluates retailer receipts over four expanding windows; historical rate × customer mean is the cross-fold winner; final holdout remains sealed |
+| Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | Four rolling-origin folds plus a one-time final 15% assessment completed; BG/NBD modestly outperformed historical rate on purchase-day MAE |
+| Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Four rolling-origin folds plus one-time holdout completed; customer-specific historical-rate receipt baseline beat global-mean alternatives, but holdout MAE increased and total receipts were underpredicted by 7.68% |
 | Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
 | Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; Phase 6A–6D source and descriptive timing diagnostics complete, but assignment and exact experiment dates remain unverified |
-| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Phase 7 scenario-based MILP built with benchmark policies and explicit assumptions; not causal ROI or actual profit |
-| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Not implemented |
+| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Phase 7 scenario-based MILP built with no-action, uniform and high-value benchmarks; current economics remain illustrative, not causal ROI or actual profit |
+| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Deferred until Phase 8 customer-economics and policy-robustness outputs are complete |
+
+## Phase 4B — final holdout conclusion
+
+The one-time final holdout workflow [48296003418](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48296003418) succeeded. Source hash, row count and temporal boundary were verified; six evaluator tests passed; the private holdout-consumption marker was written before scoring; and only aggregate output files were published.
+
+- Source: 2,595,732 transaction rows, 711 distinct DAY values.
+- Development/holdout: DAY 1–604 for development; DAY 605–711 for the final 107-index holdout.
+- Scoreable cohort: 2,498 known households; two new households were counted but not scored.
+- BG/NBD (penalizer 0.01) purchase-day MAE: 5.7337 versus 5.8829 historical-rate MAE. Paired household-bootstrap 95% interval for selected-minus-baseline MAE: [-0.2212, -0.0867].
+- Historical-rate × customer-mean receipt MAE: 234.3873 versus 338.2489 historical-rate × global-mean and 331.1940 BG/NBD × global-mean.
+- Selected receipt model underpredicted aggregate retailer receipts by 7.68%; holdout MAE 234.39 was materially worse than its four-fold mean MAE 150.25.
+
+The holdout is consumed and must never be rerun or used to tune models. Full metrics and limitations are in [Phase 4B final holdout evaluation](PHASE4B_FINAL_HOLDOUT_EVALUATION.md).
 
 ## Required work
 
-### 1. Stabilize source workflows
+### 1. Customer and product intelligence (Phase 8)
 
-- Keep raw files immutable and verify hashes after acquisition and storage.
-- Make SQL identifiers portable and avoid reserved words as unquoted aliases.
-- Test both synthetic edge cases and official-source schemas.
-- Record failed and successful workflow runs; do not describe a workflow as stable based on one pass.
-- Keep raw source data private unless redistribution terms explicitly permit it.
+Use the frozen Phase 4B purchase-day and receipt forecasts as a baseline for a coherent decision-science layer. Produce customer-level features in memory, aggregate customer value segments and product/category intelligence, and feed transparent scenario contribution estimates into constrained policies. Any customer-level outputs remain private; the public repository should contain aggregate findings only.
 
-### 2. Strengthen customer-model evaluation
+The forecast target is receipts, not profit. Apply explicitly stated gross-margin and cost scenarios to form a forecast-horizon contribution proxy. Response effects must remain scenario assumptions unless supported by valid experimental evidence.
 
-Phase 4B has completed four expanding-window folds through 85% of the ordered DAY indices. Purchase-day BG/NBD achieved mean fold MAE 3.7566 versus 3.8803 for the historical-rate baseline. For retailer receipts, historical purchase rate × customer mean had mean fold MAE 150.2459 and was the best candidate available in all four folds. The BG/NBD × Gamma-Gamma candidate passed its fold-specific screen in only two folds and was not eligible for cross-fold selection.
+### 2. Strengthen business decision evaluation
 
-The final 15% remains sealed. After the model and decision rule are frozen, run one final assessment on that untouched interval. Continue checking calibration, segment stability and bootstrap uncertainty. Explicitly identify that SALES_VALUE represents retailer receipts, not profit.
+Compare:
+- no action;
+- random uniform offers;
+- a historical-value/RFM heuristic;
+- constrained scenario optimization.
+
+Respect common budget, eligibility and contact caps. Report expected scenario contribution, spend, budget utilization, decision stability, sensitivity and policy regret. Make clear when policy-regret results are simulated under assumptions rather than empirical.
 
 ### 3. Gate the Dominick's experiment replication
 
 Phase 6E documents the public Study 1 design: randomization at the store–category-pair level across the 86-store field experiment, Control/Hi-Lo/EDLP conditions, a 26-week pre-test baseline and tests lasting at least 16 weeks. Abrams et al. report 378 Cereals-RTE store-week observations and 352 correctly recovered labels (93%), but this is aggregate validation, not the original assignment roster. The exact cereal-RTE start/end weeks and full assignment panel remain unverified.
 
-Phase 6D scans 26-week pre/16-week post relative-price windows as descriptive candidates, enforcing 80% observed-week coverage in both windows. Candidate weeks are not treated as experiment dates. The store-week index is composition-sensitive and the SALE-blank subset is not a verified no-promotion sample.
+Do not infer assignment from outcome patterns and then claim randomization. Archive authoritative documentation before causal treatment-effect estimation.
 
-Before estimation, archive authoritative documentation and establish:
+### 4. Calibrate scenario economics
 
-- the precise experiment and category;
-- randomization unit and allocation mechanism;
-- treatment/control definitions;
-- treatment and baseline calendar weeks;
-- store/category inclusion and exclusion rules;
-- the method used to recover or verify assignment;
-- whether price movement is an assignment proxy, treatment receipt, or realized outcome.
+The Phase 7/8 simulator uses illustrative inputs. Replace gross-margin, fulfilment/payment/service/returns, discount-funding, redemption, campaign-cost and response assumptions with documented retailer evidence when available. Without that evidence, publish a transparent scenario simulator, not actual profit or causal ROI.
 
-Then assess pre-treatment balance and attrition/missing-price patterns. Estimate intention-to-treat effects when assignment can be verified. Use inference at the randomization unit (for example, store-level randomization requires store-level or design-consistent inference). Report confidence intervals, randomization inference where feasible, and sensitivity to reconstruction choices. Do not infer assignment from outcomes alone and then call the result randomized.
+### 5. Release a stakeholder interface only after validation
 
-### 4. Scenario-based profit allocation
-
-Phase 7 supplies a transparent MILP scenario allocator with no-action, uniform-offer, high-value heuristic and optimized policies. In the completed run, the optimizer selected no offers under conservative, base and optimistic assumptions because the fixed-offer benchmarks were negative in all three cases. All response-uplift and cost values are illustrative assumptions; the output is not causal uplift or verified actual profit. Replace the assumptions with retailer-approved finance inputs and experimentally supported response estimates before operational use.
-
-### 5. Calibrate and validate scenario economics
-
-The simulator exists, but its assumption file is illustrative. Replace gross-margin, fulfilment/payment/service/returns, discount-funding, redemption, campaign-cost and response-uplift inputs with documented retailer evidence. Add sensitivity analysis, policy regret and decision stability before using the optimizer operationally.
-
-Compare at least:
-- no action;
-- uniform offer;
-- a simple value/risk heuristic;
-- optimized allocation.
-
-Respect budget, eligibility, contact-frequency and operational constraints. Report expected incremental contribution, spend, uncertainty and decision regret. If customer response is not causally identified, label outputs as scenarios, not causal ROI.
-
-### 6. Release a stakeholder interface only after validation
-
-The interface should show data provenance, model version, validation window, baseline comparisons, uncertainty, scenario assumptions and limitations. Provide downloadable aggregate results and a reproducible run identifier. Do not expose private raw data or secrets.
+The interface should show source provenance, model version, time horizon, baseline comparisons, uncertainty, scenario assumptions, decision constraints and limitations. Provide aggregate downloads; do not expose private raw data or secrets.
 
 ## Portfolio claims that are currently safe
 
-- Built a reproducible retail data acquisition and quality-audit workflow with checksums and private object storage.
-- Developed household purchase-day analytics and evaluated BG/NBD against historical-rate baselines over four expanding rolling-origin windows, with the final 15% sealed.
-- Implemented four-fold retailer-receipt forecast evaluation; selected historical-rate × customer-mean as the cross-fold development baseline while distinguishing receipts from contribution profit.
+- Built reproducible retail data acquisition, integrity and analytical-contract workflows.
+- Evaluated BG/NBD against historical purchase-rate baselines over four rolling-origin folds and one final chronological holdout; BG/NBD modestly improved purchase-day MAE on the holdout.
+- Evaluated a customer-specific historical receipt forecast against global-mean alternatives; the selected baseline was materially better on the final holdout, while still underpredicting aggregate receipts by 7.68%.
+- Built a scenario-based constrained allocation engine with no-action and heuristic benchmarks; assumptions are explicitly labelled and not presented as causal effects.
 - Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
-- Acquired and audited Dominick's source files, tested observed-price support, and screened candidate relative-price change windows; original treatment assignment, exact experiment dates and causal effects remain unverified.
+- Audited Dominick's sources and public study evidence; original assignment records and exact cereal experiment dates remain unverified.
 
-## Claims to avoid until the relevant gates pass
+## Claims to avoid
 
 - "Production-ready CLV" or "customer lifetime profit".
 - "Causal price elasticity" from the current Complete Journey observational panel.
 - "Randomized treatment effect" from inferred or unverified Dominick's labels.
 - "Actual ROI" or "profit uplift" based only on assumed costs or observational associations.
-- "Production-ready profit optimization" or actual profit uplift until the response model is experimentally supported, the operating-cost ledger is retailer-verified, and the decision policy passes an out-of-time assessment.
+- "Validated profit optimization" until financial inputs and response effects have defensible empirical support.
+
+## Current product direction
+
+**PROFITMATH AI is a retail customer intelligence and scenario-based decision-science research platform.** Its forecast models have passed rolling and one-time out-of-time evaluation, and its constrained optimizer is executable. The next analytical milestone is Phase 8: connect customer forecasts, product intelligence, scenario contribution economics and policy comparison. The stakeholder dashboard remains deliberately deferred.
