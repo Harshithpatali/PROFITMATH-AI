@@ -58,28 +58,60 @@ jobs:
           test -s reports/phase3/development_customer_summary.csv
           test -s reports/phase3/cohort_28day_development.csv
           test -s reports/phase3/bg_nbd_validation_predictions.csv
-      - name: Upload Phase 3 reports to private Backblaze B2
-        env:
-          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
-          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
-          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+      - name: Validate Phase 3 metrics and JSON
         run: |
           python - <<'PY'
-          import boto3,os
+          import json, math
           from pathlib import Path
-          s3=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
-            aws_access_key_id=os.environ["B2_KEY_ID"],
-            aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-            region_name=os.environ["B2_REGION"])
-          b=os.environ["B2_BUCKET"]; prefix="analytics/complete-journey/phase3/"
-          for p in sorted(Path("reports/phase3").glob("*")):
-            if not p.is_file(): continue
-            key=prefix+p.name; s3.upload_file(str(p),b,key)
-            head=s3.head_object(Bucket=b,Key=key)
-            if head["ContentLength"]!=p.stat().st_size: raise RuntimeError("Size mismatch: "+key)
-            print("Verified",key,head["ContentLength"])
+          p=Path("reports/phase3/phase3_customer_behaviour_summary.json")
+          data=json.loads(p.read_text(), parse_constant=lambda x: (_ for _ in ()).throw(ValueError(f"Invalid JSON numeric constant: {x}")))
+          bg=data["bg_nbd"]
+          if not bg.get("all_validation_predictions_finite"):
+            raise SystemExit("BG/NBD validation predictions are not all finite")
+          if bg["zero_recency_boundary_rows"] < 0:
+            raise SystemExit("Invalid zero-recency boundary count")
+          if bg["zero_recency_epsilon_sensitivity_max_relative_delta"] > 1e-5:
+            raise SystemExit("Zero-recency numerical stability check failed")
+          for model, metrics in bg["validation_metrics"].items():
+            for metric in ("mae","rmse","mean_error_pred_minus_actual","predicted_total"):
+              value=metrics[metric]
+              if not isinstance(value,(int,float)) or not math.isfinite(value):
+                raise SystemExit(f"Non-finite {model}.{metric}")
+          print("Phase 3 validation metrics are finite and JSON is standards-compliant")
+          print("BG/NBD MAE:",bg["validation_metrics"]["bg_nbd"]["mae"])
+          print("Historical-rate MAE:",bg["validation_metrics"]["historical_rate"]["mae"])
+          PY
+      - name: Upload Phase 3 results to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import boto3, os
+          from botocore.config import Config
+          from pathlib import Path
+          required=["AWS_ENDPOINT_URL_S3","AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]
+          missing=[k for k in required if not os.getenv(k)]
+          if missing: raise SystemExit("Missing Neon S3 secrets: "+", ".join(missing))
+          s3=boto3.client("s3",
+            endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+            aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+            aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+            region_name=os.environ["AWS_REGION"],
+            config=Config(s3={"addressing_style":"path"}))
+          bucket="profitmath-ai-backup"
+          prefix="profitmath/complete-journey/phase3/"
+          files=sorted(p for p in Path("reports/phase3").glob("*") if p.is_file())
+          if not files: raise SystemExit("No Phase 3 reports to upload")
+          for p in files:
+            key=prefix+p.name
+            s3.upload_file(str(p),bucket,key)
+            head=s3.head_object(Bucket=bucket,Key=key)
+            if head["ContentLength"]!=p.stat().st_size:
+              raise RuntimeError("Neon object size mismatch: "+key)
+            print("Verified Neon object",key,head["ContentLength"])
           PY
       - name: Upload GitHub review artifact
         uses: actions/upload-artifact@v4
