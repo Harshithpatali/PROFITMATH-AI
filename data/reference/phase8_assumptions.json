@@ -1,0 +1,80 @@
+{
+  "phase": "8",
+  "version": "1.0.0",
+  "assumption_notice": "Scenario-only decision research. Uplift, gross margin, variable operating cost, redemption share, discount funding share and campaign cost are illustrative and are not fitted from dunnhumby records, not retailer-approved accounting inputs, and not experimentally identified treatment effects. Positive scenario contribution must never be described as observed or causal company profit.",
+  "forecast_reference": {
+    "freeze_id": "phase4b-final-holdout-v1",
+    "development_cutoff_day_inclusive": 604,
+    "forecast_horizon_day_index_units": 107,
+    "purchase_days_model": "BG/NBD",
+    "bg_nbd_penalizer": 0.01,
+    "receipt_model": "historical_rate_x_customer_mean"
+  },
+  "offer_depths": [
+    0.05,
+    0.1,
+    0.15
+  ],
+  "benchmark_offer_depth": 0.05,
+  "budget_share_of_forecast_receipts": 0.03,
+  "maximum_contact_share": 0.2,
+  "optimizer_time_limit_seconds": 30,
+  "base_uplift_by_segment_and_depth": {
+    "low": [
+      0.01,
+      0.025,
+      0.035
+    ],
+    "medium": [
+      0.02,
+      0.04,
+      0.06
+    ],
+    "high": [
+      0.025,
+      0.05,
+      0.075
+    ]
+  },
+  "scenarios": {
+    "conservative": {
+      "uplift_multiplier": 0.5,
+      "gross_margin_rate": 0.25,
+      "incremental_variable_cost_rate": 0.1,
+      "existing_sales_redemption_share": 0.2,
+      "retailer_discount_funding_share": 1,
+      "campaign_cost_per_contact": 0.25
+    },
+    "base": {
+      "uplift_multiplier": 1,
+      "gross_margin_rate": 0.3,
+      "incremental_variable_cost_rate": 0.08,
+      "existing_sales_redemption_share": 0.3,
+      "retailer_discount_funding_share": 1,
+      "campaign_cost_per_contact": 0.15
+    },
+    "optimistic": {
+      "uplift_multiplier": 1.5,
+      "gross_margin_rate": 0.35,
+      "incremental_variable_cost_rate": 0.06,
+      "existing_sales_redemption_share": 0.4,
+      "retailer_discount_funding_share": 1,
+      "campaign_cost_per_contact": 0.1
+    }
+  },
+  "uplift_sensitivity_multipliers": [
+    0.5,
+    1,
+    1.5,
+    2,
+    3,
+    4,
+    5,
+    7.5,
+    10,
+    15,
+    20
+  ],
+  "random_seed": 20261211,
+  "output_top_product_limit": 50
+}
