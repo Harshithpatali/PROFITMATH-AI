@@ -102,19 +102,19 @@ def main():
       GROUP BY household_key
     """).fetchdf()
     md=dev[["frequency","recency","T"]].copy()
-    md=md[(md.T>0)&(md.frequency>=0)&(md.recency>=0)]
+    md=md[(md["T"]>0)&(md.frequency>=0)&(md.recency>=0)]
     md=md.replace([np.inf,-np.inf],np.nan).dropna()
     md=md[md.recency<=md.T]
     if len(md)<100: raise SystemExit("Too few development customers for BG/NBD")
     fit=BetaGeoFitter(penalizer_coef=0.01)
-    fit.fit(md.frequency,md.recency,md.T,verbose=False)
+    fit.fit(md.frequency,md.recency,md["T"],verbose=False)
     params={k:float(v) for k,v in fit.params_.items()}
     if not all(np.isfinite(list(params.values()))) or any(v<=0 for v in params.values()):
       raise SystemExit("BG/NBD returned invalid parameters")
     scored=dev.loc[md.index,["household_key","frequency","recency","T"]].copy()
     scored["bg_nbd_expected_validation_purchase_days"]=fit.conditional_expected_number_of_purchases_up_to_time(
       val_days,scored.frequency,scored.recency,scored.T).astype(float)
-    scored["historical_rate_baseline"]=np.where(scored.T>0,scored.frequency/scored.T*val_days,0.0)
+    scored["historical_rate_baseline"]=np.where(scored["T"]>0,scored.frequency/scored["T"]*val_days,0.0)
     scored["zero_baseline"]=0.0
     scored=scored.merge(val,on="household_key",how="left")
     scored["actual_purchase_days"]=scored.actual_purchase_days.fillna(0).astype(int)
