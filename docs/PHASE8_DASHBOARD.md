@@ -42,7 +42,7 @@ Never commit a real `.streamlit/secrets.toml` file. The repository ignores it.
 
 ## Interactive optimization and privacy
 
-The dashboard re-solves the existing MILP against the previously generated 2,489 positive-forecast household profiles. It can change assumed response multiple, gross margin, incremental variable cost, redemption share, discount funding, campaign cost, budget share and contact cap.
+The dashboard re-solves the existing MILP against the previously generated positive-forecast profiles. Before use, it verifies the private object's SHA-256 checksum and row count against the published run manifest. It can change assumed response multiple, gross margin, incremental variable cost, redemption share, discount funding, campaign cost, budget share and contact cap.
 
 The private input contains per-household forecast receipt amounts and forecast segments, but no household ID. It is still sensitive row-level data and is stored separately using restricted object-storage access. The dashboard does not display, download or export selected household rows or offer assignments. It does not execute campaigns or score entirely new incoming households.
 
@@ -70,7 +70,7 @@ For local object-storage testing, create an untracked `.streamlit/secrets.toml` 
 
 ## Reproducibility
 
-The Phase 8 pipeline emits `phase8_run_manifest.json` with the source hash, code/config hashes, aggregate file hashes, analysis version, run ID and commit SHA. The rolling-origin pipeline emits `phase4b_run_manifest.json` similarly. The dashboard displays the Phase 8 analysis version, timestamp and short commit reference when the latest published package is available.
+The Phase 8 pipeline emits `phase8_run_manifest.json` with the source hash, code/config hashes, aggregate file hashes, private optimizer object hash/row count, analysis version, run ID and commit SHA. The rolling-origin pipeline emits `phase4b_run_manifest.json` similarly. The dashboard displays the Phase 8 analysis version, timestamp and short commit reference when the latest published package is available.
 
 The new workflows are manually dispatchable. Phase 8 also runs when its model, assumptions, tests or relevant workflow code changes. Rolling-origin validation runs when its code/tests/docs change. Neither workflow reopens the sealed final holdout.
 
