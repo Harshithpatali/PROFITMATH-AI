@@ -1,10 +1,10 @@
 # PROFITMATH AI
 
-**Retail customer economics, experimental pricing research, and constrained profit decision science.**
+**Retail customer intelligence, product economics, and constrained profit decision science.**
 
-PROFITMATH AI is a research-led data science project built around a practical question: **how can a retailer improve expected customer contribution profit without confusing prediction, association, causal effects, and simulated economics?**
+PROFITMATH AI is a research-led data science project built around a practical question: **how can a retailer understand future customer behaviour, identify valuable products and allocate limited marketing resources toward higher expected contribution?**
 
-The repository combines customer purchase modelling, data-quality engineering, price-support diagnostics, and a separate experimental-pricing research track using Dominick's scanner data. It is deliberately conservative: unsupported causal and profit claims remain blocked.
+The repository combines household purchase modelling, retailer-receipt forecasting, data-quality engineering, observational price diagnostics and a separate experimental-pricing research track using Dominick's scanner data. It distinguishes prediction, association, causal effects and scenario economics.
 
 ## What is implemented
 
@@ -12,12 +12,37 @@ The repository combines customer purchase modelling, data-quality engineering, p
 |---|---|---|
 | Complete Journey acquisition and integrity | Source archive, checksums, schema and data-quality audits | Implemented |
 | Analytical data contract | Purpose-specific eligibility flags and Parquet views | Implemented |
-| Customer behaviour | Household purchase-day cohorts; BG/NBD and historical-rate baselines | Four-fold rolling-origin validation complete; BG/NBD slightly improves purchase-day MAE |
-| Monetary customer value | Gamma-Gamma assumption screening and retailer-receipt forecasts | Four-fold rolling-origin validation complete; historical-rate × customer-mean is the cross-fold receipt baseline; final holdout sealed |
+| Customer behaviour | BG/NBD and historical-rate purchase-day forecasts | Four rolling-origin folds and one final holdout complete; BG/NBD modestly improved holdout MAE |
+| Customer monetary forecasting | Historical purchase-rate × customer mean daily receipts | Four rolling folds and one-time holdout complete; selected baseline beat global-mean alternatives but underpredicted holdout aggregate receipts by 7.68% |
+| Product intelligence | Customer/product/category analysis | Phase 8 in progress |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
 | Dominick's experimental pricing | Official source audit, mixture feasibility, price-history change windows and public Study 1 evidence audit | Descriptive evidence complete; original store–category roster and exact cereal experiment weeks remain unverified |
-| Incremental contribution-profit optimization | Scenario-based MILP allocation with no-action, uniform and high-value heuristic benchmarks | Implemented as an assumption-driven simulator; response uplift and costs are not empirically identified |
-| Stakeholder dashboard | No completed dashboard in this repository | Planned |
+| Incremental contribution-profit optimization | Scenario-based MILP allocation with no-action and heuristic benchmarks | Phase 7 implemented; response uplift and costs remain illustrative |
+| Stakeholder dashboard | No completed dashboard in this repository | Deferred until Phase 8 validation |
+
+## Phase 4B final holdout
+
+The frozen purchase-day and retailer-receipt models were assessed once on the final 15% of ordered DAY indices (DAY 605–711). The workflow verified the source hash and split, passed its six tests and used a private write-once marker to prevent another evaluation.
+
+| Target | Frozen model | Holdout MAE | Holdout RMSE | WAPE |
+|---|---|---:|---:|---:|
+| Purchase days | BG/NBD, penalizer 0.01 | 5.7337 | 8.5778 | 38.88% |
+| Retailer receipts | Historical rate × customer mean | 234.3873 | 358.7355 | 41.42% |
+
+The customer-specific receipt baseline materially outperformed the global-mean alternatives, but aggregate receipts were underpredicted by 7.68%, and receipt MAE increased from 150.25 across rolling folds to 234.39 on holdout. This is reported as a limitation, not hidden. The receipt target is eligible \`SALES_VALUE\`, not contribution profit.
+
+Full details: [Phase 4B final holdout report](docs/PHASE4B_FINAL_HOLDOUT_EVALUATION.md) · [Successful one-time workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48296003418).
+
+## Next analytical layer: Phase 8
+
+Phase 8 connects:
+1. Frozen customer purchase and receipt forecasts.
+2. Customer value profiles and purchase-frequency segments.
+3. Product/category demand and customer affinity insights.
+4. Forecast-horizon contribution scenarios using explicit margin and cost assumptions.
+5. Budget- and contact-constrained targeting policies compared with no-action, random and historical-value heuristics.
+
+Any contribution result based on illustrative response or cost inputs is labelled as a scenario, not observed profit or causal uplift. The stakeholder dashboard is deferred until Phase 8 outputs pass validation.
 
 ## Research tracks
 
@@ -25,7 +50,7 @@ The repository combines customer purchase modelling, data-quality engineering, p
 
 Primary source: [dunnhumby — The Complete Journey](https://www.dunnhumby.com/source-files/).
 
-This track supports household purchase behaviour, repeat-purchase modelling, monetary forecasting, descriptive retail analysis and carefully labelled scenario work. It does **not** provide a complete COGS, fulfilment, payment, service or returns ledger, and its campaign/coupon records do not establish randomized household treatment assignment.
+This track supports household purchase behaviour, repeat-purchase modelling, retailer-receipt forecasting, descriptive retail analysis and carefully labelled scenario work. It does **not** provide a complete COGS, fulfilment, payment, service or returns ledger, and its campaign/coupon records do not establish randomized household treatment assignment.
 
 ### Track B — Dominick's Finer Foods scanner data
 
@@ -35,45 +60,16 @@ This separate track investigates published randomized pricing experiments. Sourc
 
 Do not merge the two datasets merely to create a larger table: they have different units, periods, designs and research questions.
 
-## Architecture
-
-```text
-Source acquisition + SHA-256 manifests
-                 |
-        Immutable raw archives
-                 |
-       Schema / integrity / semantic audits
-                 |
-        Analytical data contracts
-                 |
-      +----------+-----------+
-      |                      |
-Customer behaviour     Price / experiment
-and monetary models    identification research
-      |                      |
-      +----------+-----------+
-                 |
-      Validated evidence + uncertainty
-                 |
-     Scenario-based contribution economics
-                 |
-       Constrained decision optimization
-                 |
-          Stakeholder reporting
-```
-
-Scenario economics and a constrained MILP allocator are now implemented, but their response and cost inputs are illustrative. A production decision product and stakeholder dashboard are not complete.
-
 ## Methodological guardrails
 
-- `SALES_VALUE` is treated as retailer receipts, not verified customer-paid spend, gross margin or contribution profit.
-- No complete operating-cost ledger is available. Any future profit output must label its cost inputs as explicit scenarios and show sensitivity.
+- \`SALES_VALUE\` is retailer receipts, not verified customer-paid spend, gross margin or contribution profit.
+- No complete operating-cost ledger is available. Future contribution outputs must label cost inputs as explicit scenarios and show sensitivity.
 - Coupon redemption is post-assignment behaviour, not randomized treatment.
 - Observational price/quantity associations are not causal elasticity estimates.
 - Quantity-weighted prices built from the same transactions as quantity are potentially simultaneous and mechanically coupled.
 - Missing transaction rows are not automatically zero demand or proof of product unavailability.
-- Sequential day/week indices are not calendar dates unless an authoritative source mapping is documented.
-- Chronological development, validation and sealed holdout periods must remain separate.
+- Sequential day/week indices are not calendar dates unless an authoritative mapping is documented.
+- The Phase 4B final holdout has been consumed; never rerun it or use it for further tuning.
 - Report baselines, uncertainty, overlap, subgroup stability and sensitivity; do not promise arbitrary accuracy thresholds.
 
 ## Reproducibility and storage
@@ -88,6 +84,7 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [EDA protocol](docs/EDA_PLAN.md)
 - [Phase 4 — monetary customer value](docs/PHASE4_MONETARY_VALUE.md)
 - [Phase 4B — rolling-origin validation](docs/PHASE4B_ROLLING_ORIGIN_VALIDATION.md)
+- [Phase 4B — final holdout evaluation](docs/PHASE4B_FINAL_HOLDOUT_EVALUATION.md)
 - [Phase 5D — price-response feasibility](docs/PHASE5D_PRICE_RESPONSE_FEASIBILITY.md)
 - [Phase 5E — transaction-level price identification](docs/PHASE5E_TRANSACTION_PRICE_IDENTIFICATION.md)
 - [Phase 6A — Dominick's experiment feasibility](docs/PHASE6A_DOMINICKS_EXPERIMENTAL_FEASIBILITY.md)
@@ -97,13 +94,3 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Phase 6E — public Study 1 evidence audit](docs/PHASE6E_DOMINICKS_STUDY1_EVIDENCE.md)
 - [Phase 7 — scenario-based profit allocation](docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
-
-## Next completion gates
-
-1. Recover the original Dominick's store–category assignment roster and exact cereal-RTE experiment weeks from an authoritative source; do not infer randomized labels from price history.
-2. Freeze the Phase 4B model and policy, then run one assessment on the sealed final 15% holdout.
-3. Replace Phase 7 illustrative cost and response assumptions with retailer-approved finance inputs and experimentally supported response evidence.
-4. Add policy-regret, sensitivity and subgroup robustness checks before describing the simulator as decision-ready.
-5. Publish a stakeholder-facing dashboard only after the analytical outputs are validated.
-
-**Current positioning:** an active retail decision-science research project with implemented data engineering, customer modelling and identification diagnostics—not yet a completed profit optimization product.
