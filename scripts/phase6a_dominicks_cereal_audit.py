@@ -37,7 +37,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"CREATE VIEW upc_raw AS SELECT * FROM read_csv_auto({q(upc_csv)},header=true,sample_size=-1)")
     mc={r[0].lower():r[0] for r in con.execute("DESCRIBE mv_raw").fetchall()}
     uc={r[0].lower():r[0] for r in con.execute("DESCRIBE upc_raw").fetchall()}
-    required={"store","upc","week_no","move","price","profit","sale","ok"}
+    required={"store","upc","week","move","price","profit","sale","ok"}
     if required-set(mc): raise ValueError("Movement schema missing: "+", ".join(sorted(required-set(mc))))
     quantity_key = "qu" if "qu" in mc else ("qty" if "qty" in mc else None)
     if quantity_key is None: raise ValueError("Movement schema missing bundle-quantity field QU (or legacy QTY)")
@@ -48,7 +48,7 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"""CREATE TABLE movement AS SELECT
       try_cast({col(mc,'store')} AS BIGINT) store,
       try_cast({col(mc,'upc')} AS BIGINT) upc,
-      try_cast({col(mc,'week_no')} AS INTEGER) week_no,
+      try_cast({col(mc,'week')} AS INTEGER) week_no,
       try_cast({col(mc,'move')} AS DOUBLE) move,
       try_cast({col(mc,'price')} AS DOUBLE) price,
       try_cast({col(mc,quantity_key)} AS DOUBLE) qty,
