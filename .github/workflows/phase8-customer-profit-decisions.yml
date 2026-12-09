@@ -1,0 +1,166 @@
+name: Phase 8 — Customer, Product and Profit Decision Intelligence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase8-customer-profit-decisions.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: profitmath-phase8-customer-profit-decisions
+  cancel-in-progress: false
+
+jobs:
+  phase8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pinned modelling and storage dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'numpy==1.26.4' 'pandas==2.2.3' 'scipy==1.14.1' 'duckdb==1.2.2' 'lifetimes==0.11.3' boto3
+
+      - name: Download the frozen Phase 2E analytical contract
+        uses: actions/download-artifact@v4
+        with:
+          name: profitmath-phase2e-analytical-contract
+          repository: Harshithpatali/PROFITMATH-AI
+          run-id: 48140374658
+          github-token: ${{ github.token }}
+          path: data/phase2e
+
+      - name: Verify source hash, contract row count and Phase 8 assumptions
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          import duckdb
+          freeze = json.loads(Path('data/reference/phase4b_holdout_freeze.json').read_text())
+          assumptions = json.loads(Path('data/reference/phase8_assumptions.json').read_text())
+          source = Path('data/phase2e/transaction_analytics_contract.parquet')
+          manifest = Path('data/phase2e/phase2e_analytical_contract.json')
+          if not source.is_file() or not manifest.is_file():
+              raise SystemExit('Frozen Phase 2E artifact is incomplete')
+          digest = hashlib.sha256(source.read_bytes()).hexdigest()
+          if digest != freeze['source']['sha256']:
+              raise SystemExit('Phase 2E source hash does not match Phase 4B freeze')
+          contract = json.loads(manifest.read_text())
+          con = duckdb.connect()
+          count = con.execute('SELECT count(*) FROM read_parquet(?)', [str(source)]).fetchone()[0]
+          if count != contract['transaction_contract']['total_transaction_rows']:
+              raise SystemExit('Phase 2E contract row count mismatch')
+          schema = {row[0] for row in con.execute(
+              f"DESCRIBE SELECT * FROM read_parquet('{str(source).replace(chr(39), chr(39)*2)}')"
+          ).fetchall()}
+          con.close()
+          required = {
+              'household_key', 'DAY', 'PRODUCT_ID', 'QUANTITY', 'SALES_VALUE',
+              'customer_receipt_value_eligible', 'within_product_unit_demand_eligible',
+              'DEPARTMENT', 'COMMODITY_DESC'
+          }
+          if required - schema:
+              raise SystemExit(f'Missing Phase 8 contract fields: {sorted(required - schema)}')
+          if count != freeze['source']['expected_transaction_rows']:
+              raise SystemExit('Frozen Phase 2E row count mismatch')
+          if assumptions['forecast_reference']['freeze_id'] != freeze['freeze_id']:
+              raise SystemExit('Phase 8 assumptions point to a different forecast freeze')
+          print('Verified frozen source:', count, 'rows; SHA-256:', digest)
+          print('Phase 8 transaction schema and assumptions verified.')
+          PY
+
+      - name: Compile and test Phase 8 decision logic
+        run: |
+          python -m py_compile scripts/phase8_customer_value_profit_decisions.py tests/test_phase8_customer_value_profit_decisions.py
+          python -m unittest discover -s tests -p 'test_phase8_customer_value_profit_decisions.py' -v
+
+      - name: Run Phase 8 customer and product decision analysis on development data only
+        run: |
+          python scripts/phase8_customer_value_profit_decisions.py \
+            --input data/phase2e/transaction_analytics_contract.parquet \
+            --freeze data/reference/phase4b_holdout_freeze.json \
+            --assumptions data/reference/phase8_assumptions.json \
+            --output-dir reports/phase8
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          root = Path('reports/phase8')
+          expected = {
+              'phase8_summary.json',
+              'phase8_customer_segment_summary.csv',
+              'phase8_product_category_intelligence.csv',
+              'phase8_top_products_by_receipts.csv',
+              'phase8_scenario_policy_comparison.csv',
+              'phase8_decision_stability.csv',
+              'phase8_uplift_sensitivity.csv',
+              'phase8_break_even_uplift.csv'
+          }
+          actual = {p.name for p in root.iterdir() if p.is_file()}
+          if actual != expected:
+              raise SystemExit(f'Unexpected aggregate Phase 8 outputs: {actual ^ expected}')
+          report = json.loads((root / 'phase8_summary.json').read_text())
+          if report['source']['development_day_cutoff_inclusive'] != 604:
+              raise SystemExit('Phase 8 accessed a different development cutoff')
+          if report['source']['final_holdout_rows_queried'] is not False:
+              raise SystemExit('Phase 8 must not query the consumed holdout')
+          if report['export_policy'] != {
+              'household_identifiers_exported': False,
+              'household_level_predictions_exported': False,
+              'household_level_offer_allocations_exported': False,
+              'public_outputs_aggregate_only': True,
+          }:
+              raise SystemExit('Phase 8 aggregate-only output contract failed')
+          for row in report['decision_evaluation']['sensitivity_grid']:
+              if not math.isfinite(row['expected_incremental_contribution_scenario']):
+                  raise SystemExit('Non-finite scenario sensitivity result')
+          print('Phase 8 aggregate outputs validated.')
+          PY
+
+      - name: Upload aggregate GitHub Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase8-customer-product-profit-decisions
+          path: reports/phase8/*
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload aggregate Phase 8 outputs to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          client = boto3.client(
+              's3', endpoint_url=os.environ['AWS_ENDPOINT_URL_S3'],
+              aws_access_key_id=os.environ['AWS_ACCESS_KEY_ID'],
+              aws_secret_access_key=os.environ['AWS_SECRET_ACCESS_KEY'],
+              region_name=os.environ['AWS_REGION'],
+              config=Config(s3={'addressing_style': 'path'}),
+          )
+          bucket = 'profitmath-ai-backup'
+          prefix = 'profitmath/complete-journey/phase8/'
+          files = sorted(path for path in Path('reports/phase8').glob('*') if path.is_file())
+          if len(files) != 8:
+              raise SystemExit(f'Expected 8 aggregate outputs, found {len(files)}')
+          for path in files:
+              key = prefix + path.name
+              client.upload_file(str(path), bucket, key)
+              metadata = client.head_object(Bucket=bucket, Key=key)
+              if metadata['ContentLength'] != path.stat().st_size:
+                  raise RuntimeError('Neon object size mismatch: ' + key)
+              print('Verified aggregate object', key, metadata['ContentLength'])
+          PY
