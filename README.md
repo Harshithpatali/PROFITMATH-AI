@@ -93,3 +93,11 @@ See [docs/PHASE4_MONETARY_VALUE.md](docs/PHASE4_MONETARY_VALUE.md). Run [Phase 4
 ## Phase 5D — price-response feasibility
 
 See [Phase 5D — Price-response feasibility and identification diagnostics](docs/PHASE5D_PRICE_RESPONSE_FEASIBILITY.md). The study quantifies within-product-store price support and descriptive price/quantity associations while explicitly assessing simultaneity, endogenous purchase-day selection, omitted availability and promotion controls, and the absence of a credible instrument or randomized price variation. The available quantity-weighted daily price candidates are jointly constructed with same-day quantities. No causal elasticity is estimated and all price, zero-demand and promotion gates remain closed. The final chronological 15% remains sealed.
+
+
+## Phase 5E — transaction-level price reconstruction and identification evidence
+
+See [Phase 5E — Transaction-level price reconstruction and identification evidence](docs/PHASE5E_TRANSACTION_PRICE_IDENTIFICATION.md). The workflow reconstructs both documented price candidates from raw transaction lines, tests whether product-store-day weighted averages conceal within-day price dispersion, and checks that the Phase 5D chronological cutoff is identical. It inventories Dominick's, NIQ RMS and FreshRetailNet-50K as separate external research paths. This phase does not select a price formula, infer household loyalty status, join an external dataset, or estimate causal elasticity. Price, zero-demand and promotion gates remain closed. The final chronological 15% remains sealed.
+
+- Phase 5E JSON: private Neon Object Storage prefix `profitmath/complete-journey/phase5e/`.
+- Phase 5E product-store transaction price support: private Backblaze B2 prefix `derived/complete-journey/phase5e/`.

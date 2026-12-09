@@ -1,0 +1,158 @@
+name: Phase 5E — Transaction-level price reconstruction and identification evidence
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5e-transaction-price-identification.yml'
+      - 'scripts/phase5e_transaction_price_identification.py'
+      - 'tests/test_phase5e_transaction_price_identification.py'
+      - 'docs/PHASE5E_TRANSACTION_PRICE_IDENTIFICATION.md'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase5e-transaction-price-identification
+  cancel-in-progress: false
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'duckdb==1.2.2' boto3
+      - name: Download verified raw archive and Phase 5D reference
+        env:
+          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: \${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: \${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          AWS_ENDPOINT_URL_S3: \${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: \${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: \${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: \${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import hashlib,os,re,shutil,tarfile
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          cfg=Config(s3={"addressing_style":"path"})
+          b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+              region_name=os.environ["B2_REGION"],config=cfg)
+          neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name=os.environ["AWS_REGION"],config=cfg)
+          root=Path("data/phase5e")
+          root.mkdir(parents=True,exist_ok=True)
+          archive=root/"complete-journey-raw.tar.gz"
+          checksum=root/"complete-journey-raw.tar.gz.sha256"
+          b2.download_file(os.environ["B2_BUCKET"],"raw/complete-journey/phase1/complete-journey-raw.tar.gz",str(archive))
+          b2.download_file(os.environ["B2_BUCKET"],"raw/complete-journey/phase1/complete-journey-raw.tar.gz.sha256",str(checksum))
+          expected=re.search(r"([0-9a-fA-F]{64})",checksum.read_text(encoding="utf-8"))
+          if not expected:
+              raise SystemExit("Phase 1 SHA-256 sidecar is invalid")
+          digest=hashlib.sha256()
+          with archive.open("rb") as stream:
+              for block in iter(lambda:stream.read(1024*1024),b""):
+                  digest.update(block)
+          if digest.hexdigest().lower()!=expected.group(1).lower():
+              raise SystemExit("Raw archive SHA-256 verification failed")
+          target=root/"transaction_data.csv"
+          found=False
+          with tarfile.open(archive,"r:gz") as tar:
+              for member in tar.getmembers():
+                  if member.isfile() and Path(member.name).name=="transaction_data.csv":
+                      source=tar.extractfile(member)
+                      if source is None:
+                          raise SystemExit("Unable to read transaction_data.csv from archive")
+                      with source,target.open("wb") as output:
+                          shutil.copyfileobj(source,output)
+                      found=True
+                      break
+          if not found or not target.is_file() or target.stat().st_size==0:
+              raise SystemExit("transaction_data.csv was not found in the verified archive")
+          reference=root/"phase5d_price_response_feasibility.json"
+          neon.download_file("profitmath-ai-backup","profitmath/complete-journey/phase5d/phase5d_price_response_feasibility.json",str(reference))
+          if not reference.is_file() or not reference.stat().st_size:
+              raise SystemExit("Phase 5D Neon reference is missing")
+          print("Verified source archive SHA-256 and extracted transaction data",target.stat().st_size)
+          print("Downloaded Phase 5D reference",reference.stat().st_size)
+          PY
+      - name: Test and execute Phase 5E
+        run: |
+          python -m py_compile scripts/phase5e_transaction_price_identification.py tests/test_phase5e_transaction_price_identification.py
+          python -m unittest discover -s tests -p 'test_phase5e_transaction_price_identification.py' -v
+          python scripts/phase5e_transaction_price_identification.py --input data/phase5e/transaction_data.csv --phase5d-summary data/phase5e/phase5d_price_response_feasibility.json --output-dir reports/phase5e --memory-limit 4GB --threads 2
+      - name: Validate decision and upload outputs
+        env:
+          AWS_ENDPOINT_URL_S3: \${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: \${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: \${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: \${{ secrets.AWS_REGION }}
+          B2_KEY_ID: \${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: \${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: \${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: \${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: \${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          root=Path("reports/phase5e")
+          summary=root/"phase5e_transaction_price_identification.json"
+          support=root/"phase5e_product_store_transaction_price_support.csv"
+          report=json.loads(summary.read_text(encoding="utf-8"))
+          if any(report["modeling_gates"].values()):
+              raise SystemExit("A blocked modelling gate was incorrectly opened")
+          if any(report["price_semantics"].values()):
+              raise SystemExit("Price semantics or causal elasticity was incorrectly approved")
+          if report["chronology"]["final_holdout_rows_materialized"] or report["chronology"]["final_holdout_rows_scored"]:
+              raise SystemExit("Final holdout was materialized or scored")
+          if not report["transaction_price_reconstruction"]["phase5d_comparison"]["same_cutoff_verified"]:
+              raise SystemExit("Phase 5D and Phase 5E cutoffs do not match")
+          if report["identification_strategy_assessment"]["direct_external_merge_approved"]:
+              raise SystemExit("An external merge was approved without a verified crosswalk")
+          if not summary.is_file() or not support.is_file() or support.stat().st_size==0:
+              raise SystemExit("Phase 5E output files are missing")
+          cfg=Config(s3={"addressing_style":"path"})
+          neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name=os.environ["AWS_REGION"],config=cfg)
+          b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+              region_name=os.environ["B2_REGION"],config=cfg)
+          neon_key="profitmath/complete-journey/phase5e/"+summary.name
+          neon.upload_file(str(summary),"profitmath-ai-backup",neon_key)
+          if neon.head_object(Bucket="profitmath-ai-backup",Key=neon_key)["ContentLength"]!=summary.stat().st_size:
+              raise RuntimeError("Neon Object Storage size verification failed")
+          print("Verified Neon object",neon_key)
+          b2_key="derived/complete-journey/phase5e/"+support.name
+          b2.upload_file(str(support),os.environ["B2_BUCKET"],b2_key)
+          objects=b2.list_objects_v2(Bucket=os.environ["B2_BUCKET"],Prefix=b2_key,MaxKeys=10).get("Contents",[])
+          if not any(item["Key"]==b2_key and item["Size"]==support.stat().st_size for item in objects):
+              raise RuntimeError("Backblaze B2 object verification failed")
+          print("Verified Backblaze B2 object",b2_key)
+          print("Phase 5E gate validation passed")
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase5e-transaction-price-identification
+          path: reports/phase5e/*
+          if-no-files-found: error
+          retention-days: 90
