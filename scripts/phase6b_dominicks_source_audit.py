@@ -252,13 +252,13 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
     matrix_support = zone_expected.merge(zone_observed, on="zone", how="left").merge(zone_complete, on="zone", how="left")
     matrix_support["observed_cells"] = matrix_support["observed_cells"].fillna(0).astype(int)
     matrix_support["expected_cells"] = matrix_support["eligible_store_weeks"] * matrix_support["eligible_upcs"]
-    matrix_support["observed_cell_share"] = np.where(
+    share = np.where(
         matrix_support["expected_cells"].gt(0),
         matrix_support["observed_cells"] / matrix_support["expected_cells"],
-        np.nan,
+        None,
     )
+    matrix_support["observed_cell_share"] = pd.Series(share, dtype="object")
     matrix_support["complete_store_weeks"] = matrix_support["complete_store_weeks"].fillna(0).astype(int)
-    matrix_support = matrix_support.drop(columns=[])
     return store_activity, eligible_upcs, matrix_support
 
 
