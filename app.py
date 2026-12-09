@@ -188,7 +188,10 @@ tab_overview, tab_customers, tab_products, tab_decisions, tab_method = st.tabs(
 )
 
 with tab_overview:
-    high = segments.loc[segments["forecast_value_segment"].astype(str).str.lower() == "high"]
+    segment_label_col = (
+        "forecast_value_segment" if "forecast_value_segment" in segments.columns else "segment"
+    )
+    high = segments.loc[segments[segment_label_col].astype(str).str.lower() == "high"]
     if not high.empty and "receipt_share_of_forecast" in high.columns:
         high_share = float(high["receipt_share_of_forecast"].iloc[0] * 100)
     elif not high.empty and "forecast_receipt_share_pct" in high.columns:
@@ -207,7 +210,12 @@ with tab_overview:
     )
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Households scored", "2,498")
+    scored_households = (
+        int(data["summary"]["customer_intelligence"]["scored_households"])
+        if data.get("summary")
+        else int(segments["households"].sum())
+    )
+    k1.metric("Households scored", f"{scored_households:,}")
     k2.metric("Positive forecast population", f"{int(constraints['decision_population']):,}")
     k3.metric("High-tier receipt share", f"{high_share:.1f}%")
     k4.metric("Base-case offers selected", f"{base_contacts:,}")
@@ -244,8 +252,11 @@ with tab_customers:
         if "predicted_retailer_receipts" in display_segments
         else "forecast_receipts"
     )
+    segment_label_col = (
+        "forecast_value_segment" if "forecast_value_segment" in display_segments.columns else "segment"
+    )
     st.dataframe(display_segments, hide_index=True, use_container_width=True)
-    st.bar_chart(display_segments.set_index("forecast_value_segment")[[chart_key]])
+    st.bar_chart(display_segments.set_index(segment_label_col)[[chart_key]])
     st.caption("Only aggregate segment totals are shown; customer identifiers, individual scores and allocations are not exported.")
 
 with tab_products:
