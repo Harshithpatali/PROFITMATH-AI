@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -74,7 +75,27 @@ def read_csv_archive(path: Path) -> pd.DataFrame:
         if len(candidates) != 1:
             raise ValueError(f"Expected exactly one CSV in {path.name}; found {candidates[:8]}")
         with archive.open(candidates[0]) as stream:
-            return normalize_columns(pd.read_csv(stream, low_memory=False))
+            header = pd.read_csv(stream, nrows=0).columns
+        upc_column = next((name for name in header if str(name).strip().lower() == "upc"), None)
+        if upc_column is None:
+            raise ValueError(f"{path.name}: movement CSV has no UPC field")
+        with archive.open(candidates[0]) as stream:
+            return normalize_columns(pd.read_csv(stream, dtype={upc_column: "string"}, low_memory=False))
+
+
+def read_upc_file(path: Path) -> tuple[pd.DataFrame, dict]:
+    frame = pd.read_csv(path, dtype="string", low_memory=False)
+    frame = normalize_columns(frame)
+    if "upc" not in frame.columns:
+        raise ValueError(f"{path.name}: UPC file has no UPC field")
+    frame["upc"] = frame["upc"].astype("string").str.strip()
+    diagnostics = {
+        "rows": int(len(frame)),
+        "unique_upcs": int(frame["upc"].nunique()),
+        "duplicate_upc_rows": int(frame["upc"].duplicated(keep=False).sum()),
+        "columns": list(frame.columns),
+    }
+    return frame, diagnostics
 
 
 def load_store_zones(path: Path) -> pd.DataFrame:
@@ -101,7 +122,7 @@ def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataF
     data = frame.copy()
     for column in ["store", "week", "move", "price", "qu", "profit", "ok"]:
         data[column] = pd.to_numeric(data[column], errors="coerce")
-    data["upc"] = data["upc"].astype("string").str.strip()
+    data["upc"] = data["upc"].astype("string").str.strip().str.replace(r"\\.0$", "", regex=True)
     data["week"] = data["week"].round().astype("Int64")
     data["week_start"] = data["week"].map(
         lambda value: START_WEEK_DATE + timedelta(days=7 * (int(value) - 1)) if pd.notna(value) else pd.NaT
@@ -150,7 +171,7 @@ def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataF
     return valid, diagnostics
 
 
-def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     store_week = (
         valid.groupby(["zone", "store", "week"], observed=True)
         .agg(category_units=("move", "sum"), positive_movement_upcs=("move", lambda values: int(values.gt(0).sum())))
@@ -195,7 +216,48 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
         .rename("qualifying_zone_weeks")
         .reset_index()
     )
-    return store_activity, eligible_upcs
+    eligible_store_weeks = store_week.merge(
+        store_activity.loc[store_activity["mixture_store_eligible"], ["zone", "store"]],
+        on=["zone", "store"],
+        how="inner",
+        validate="many_to_one",
+    )
+    zone_upc_counts = eligible_upcs.groupby("zone", observed=True)["upc"].nunique()
+    eligible_store_weeks["eligible_upcs_in_zone"] = eligible_store_weeks["zone"].map(zone_upc_counts).fillna(0).astype(int)
+    expected_cells = int(eligible_store_weeks["eligible_upcs_in_zone"].sum())
+    eligible_keys = eligible_store_weeks[["zone", "store", "week"]].drop_duplicates()
+    observed_cells_frame = valid.merge(
+        eligible_upcs[["zone", "upc"]],
+        on=["zone", "upc"],
+        how="inner",
+        validate="many_to_many",
+    ).merge(eligible_keys, on=["zone", "store", "week"], how="inner", validate="many_to_one")
+    cell_counts = (
+        observed_cells_frame.groupby(["zone", "store", "week"], observed=True)["upc"]
+        .nunique()
+        .rename("observed_price_coordinates")
+        .reset_index()
+    )
+    zone_expected = eligible_store_weeks.groupby("zone", observed=True).agg(
+        eligible_store_weeks=("week", "size"),
+        eligible_upcs=("eligible_upcs_in_zone", "first"),
+    ).reset_index()
+    zone_observed = observed_cells_frame.groupby("zone", observed=True).size().rename("observed_cells").reset_index()
+    zone_complete = cell_counts.groupby("zone", observed=True).agg(
+        complete_store_weeks=("observed_price_coordinates", lambda values: int(values.eq(int(values.max())).sum())),
+        max_observed_coordinates=("observed_price_coordinates", "max"),
+    ).reset_index()
+    matrix_support = zone_expected.merge(zone_observed, on="zone", how="left").merge(zone_complete, on="zone", how="left")
+    matrix_support["observed_cells"] = matrix_support["observed_cells"].fillna(0).astype(int)
+    matrix_support["expected_cells"] = matrix_support["eligible_store_weeks"] * matrix_support["eligible_upcs"]
+    matrix_support["observed_cell_share"] = np.where(
+        matrix_support["expected_cells"].gt(0),
+        matrix_support["observed_cells"] / matrix_support["expected_cells"],
+        np.nan,
+    )
+    matrix_support["complete_store_weeks"] = matrix_support["complete_store_weeks"].fillna(0).astype(int)
+    matrix_support = matrix_support.drop(columns=["max_observed_coordinates"])
+    return store_activity, eligible_upcs, matrix_support
 
 
 def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
@@ -212,8 +274,15 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
         movement_download = download(metadata["movement_url"], movement_zip)
         upc_download = download(metadata["upc_url"], upc_csv)
         movement = read_csv_archive(movement_zip)
+        upc_master, upc_diagnostics = read_upc_file(upc_csv)
         movement, diagnostics = prepare_category(movement, zones)
-        store_activity, eligible_upcs = build_zone_diagnostics(movement)
+        movement_upcs = set(movement["upc"].dropna().astype(str))
+        master_upcs = set(upc_master["upc"].dropna().astype(str))
+        diagnostics["upc_master_unmatched_movement_upcs"] = int(len(movement_upcs - master_upcs))
+        diagnostics["upc_master_movement_upc_coverage"] = (
+            float(len(movement_upcs & master_upcs) / len(movement_upcs)) if movement_upcs else None
+        )
+        store_activity, eligible_upcs, matrix_support = build_zone_diagnostics(movement)
         category_name = metadata["name"]
         zone_rows.append(
             store_activity.assign(category=code).groupby(["category", "zone"], observed=True)
@@ -231,6 +300,7 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
             "movement_download": movement_download,
             "upc_download": upc_download,
             "movement_file": diagnostics,
+            "upc_master_file": upc_diagnostics,
             "store_activity": {
                 "stores_evaluated": int(len(store_activity)),
                 "stores_meeting_15pct_activity_rule": int(store_activity["paper_activity_eligible"].sum()),
@@ -240,6 +310,7 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
             "price_support": {
                 "zone_upc_pairs_with_more_than_3pct_spread_in_any_week": int(len(eligible_upcs)),
                 "zones_with_eligible_upcs": sorted(int(value) for value in eligible_upcs["zone"].unique()),
+                "store_week_matrix_support": matrix_support.to_dict(orient="records"),
             },
         }
         raw_uploads.extend(
@@ -248,7 +319,7 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
                 {"file": upc_csv.name, "path": str(upc_csv), "sha256": upc_download["sha256"], "bytes": upc_download["bytes"]},
             ]
         )
-        del movement, store_activity, eligible_upcs
+        del movement, upc_master, store_activity, eligible_upcs, matrix_support
     zone_summary = pd.concat(zone_rows, ignore_index=True) if zone_rows else pd.DataFrame()
     upc_summary = pd.concat(upc_rows, ignore_index=True) if upc_rows else pd.DataFrame()
     zone_summary.to_csv(output_dir / "phase6b_zone_activity_summary.csv", index=False)
