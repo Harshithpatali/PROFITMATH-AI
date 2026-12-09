@@ -1,0 +1,40 @@
+{
+  "phase": "6E",
+  "topic": "Dominick's Study 1 public design evidence",
+  "verified": {
+    "study": "Study 1 in Hoch, Dreze and Purk (1994)",
+    "stores_in_published_experiment": 86,
+    "randomization_unit": "store within category",
+    "randomization": "stores randomly assigned to pricing conditions separately by category",
+    "conditions": ["Control", "Hi-Lo", "EDLP"],
+    "control_rule": "existing everyday non-promotional prices",
+    "hi_lo_rule": "category everyday prices raised around the control level",
+    "edlp_rule": "category everyday prices lowered symmetrically around the control level",
+    "cereal_rte_category_price_change_pct": 10,
+    "cereal_rte_published_hi_lo_unit_volume_change_pct": -1,
+    "cereal_rte_published_hi_lo_profit_change_pct": 19,
+    "cereal_rte_published_edlp_unit_volume_change_pct": 2,
+    "cereal_rte_published_edlp_profit_change_pct": -29,
+    "minimum_test_duration_weeks": 16,
+    "pretest_baseline_weeks": 26,
+    "promotions_during_test": "continued under normal course of business"
+  },
+  "not_verified": {
+    "original_store_assignment_roster": true,
+    "exact_cereal_rte_start_week": true,
+    "exact_cereal_rte_end_week": true,
+    "complete_store_category_week_assignment_panel": true,
+    "movement_file_93_stores_equal_published_86_store_sample": false
+  },
+  "guardrails": {
+    "1992_1993_is_search_window_not_exact_test_calendar": true,
+    "price_history_mixture_labels_are_inferred_exposure_not_randomized_assignment": true,
+    "causal_itt_estimation_approved": false
+  },
+  "sources": [
+    "https://doi.org/10.1177/002224299405800402",
+    "https://www.davidreiley.com/FieldExperimentsCourse/papers/FullReadingList/DrezeEverydayLowPricing.pdf",
+    "https://arxiv.org/abs/1704.07787",
+    "https://www.chicagobooth.edu/research/kilts/research-data/dominicks"
+  ]
+}
