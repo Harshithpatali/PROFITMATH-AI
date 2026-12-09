@@ -1,0 +1,119 @@
+name: Phase 5C — Observed-purchase demand baseline and price support
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase5c-observed-demand-baseline.yml'
+      - 'scripts/phase5c_observed_demand_baseline.py'
+      - 'tests/test_phase5c_observed_demand_baseline.py'
+      - 'docs/PHASE5C_OBSERVED_DEMAND_BASELINE.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-phase5c-observed-demand-baseline
+  cancel-in-progress: false
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'duckdb==1.2.2' pandas boto3 'psycopg[binary]>=3.2'
+      - name: Export curated observed-purchase panel from Neon PostgreSQL
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os,psycopg
+          from pathlib import Path
+          if not os.getenv("NEON_DATABASE_URL"):
+              raise SystemExit("Missing Neon database connection secret")
+          target=Path("data/phase5c/product_store_day_panel.csv")
+          target.parent.mkdir(parents=True,exist_ok=True)
+          sql="""COPY (
+            SELECT "PRODUCT_ID","STORE_ID",day_index,source_transaction_rows,purchasing_households,
+              quantity_units_within_product,retailer_receipts,
+              loyalty_card_price_candidate_weighted,non_loyalty_card_price_candidate_weighted
+            FROM profitmath.product_store_day_panel
+            ORDER BY "PRODUCT_ID","STORE_ID",day_index
+          ) TO STDOUT WITH (FORMAT CSV, HEADER TRUE)"""
+          with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as conn:
+              with conn.cursor().copy(sql) as copy:
+                  with target.open("wb") as output:
+                      while chunk := copy.read():
+                          output.write(chunk)
+          if not target.is_file() or target.stat().st_size==0:
+              raise SystemExit("Neon export is empty")
+          print("Exported curated Neon product-store purchase-day panel",target.stat().st_size)
+          PY
+      - name: Test and execute Phase 5C
+        run: |
+          python -m py_compile scripts/phase5c_observed_demand_baseline.py tests/test_phase5c_observed_demand_baseline.py
+          python -m unittest discover -s tests -p 'test_phase5c_observed_demand_baseline.py' -v
+          python scripts/phase5c_observed_demand_baseline.py --input data/phase5c/product_store_day_panel.csv --output-dir reports/phase5c --memory-limit 4GB --threads 2
+      - name: Validate gates and route outputs to Neon or Backblaze B2
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
+          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
+          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+        run: |
+          python - <<'PY'
+          import os,json,boto3
+          from pathlib import Path
+          from botocore.config import Config
+          root=Path("reports/phase5c")
+          audit=json.loads((root/"phase5c_observed_demand_summary.json").read_text())
+          if any(audit["modeling_gates"].values()):
+              raise SystemExit("A blocked modelling gate was incorrectly opened")
+          if audit["chronology"]["final_holdout_rows_materialized"] or audit["chronology"]["final_holdout_rows_scored"]:
+              raise SystemExit("Final holdout was accessed")
+          if audit["price_semantics"]["formula_selected"] or audit["price_semantics"]["price_response_model_fitted"]:
+              raise SystemExit("Price formula or elasticity gate was incorrectly opened")
+          cfg=Config(s3={"addressing_style":"path"})
+          neon=boto3.client("s3",endpoint_url=os.environ["AWS_ENDPOINT_URL_S3"],
+              aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+              region_name=os.environ["AWS_REGION"],config=cfg)
+          b2=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
+              aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
+              region_name=os.environ["B2_REGION"],config=cfg)
+          for path in sorted(root.glob("*")):
+              if not path.is_file():
+                  continue
+              if path.stat().st_size<=1000000:
+                  key="profitmath/complete-journey/phase5c/"+path.name
+                  neon.upload_file(str(path),"profitmath-ai-backup",key)
+                  if neon.head_object(Bucket="profitmath-ai-backup",Key=key)["ContentLength"]!=path.stat().st_size:
+                      raise RuntimeError("Neon verification failed: "+path.name)
+                  print("Verified compact Neon output",key)
+              else:
+                  key="derived/complete-journey/phase5c/"+path.name
+                  b2.upload_file(str(path),os.environ["B2_BUCKET"],key)
+                  listing=b2.list_objects_v2(Bucket=os.environ["B2_BUCKET"],Prefix=key,MaxKeys=10).get("Contents",[])
+                  if not any(x["Key"]==key and x["Size"]==path.stat().st_size for x in listing):
+                      raise RuntimeError("Backblaze verification failed: "+path.name)
+                  print("Verified large Backblaze output",key)
+          PY
+      - name: Upload GitHub review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase5c-observed-demand-baseline
+          path: reports/phase5c/*
+          if-no-files-found: error
+          retention-days: 90
