@@ -195,3 +195,12 @@ A separate household-randomized experiment design is documented in [Promotion Ex
 A sample-size helper requires the user to supply a measured pre-period outcome standard deviation and a business-selected minimum detectable effect (MDE). It does not invent either input or calculate sample size from the optimizer's assumed uplift. It is a normal-approximation two-arm comparison helper; a four-arm campaign needs multiplicity control and allowance for attrition.
 
 No randomized experiment has been run. The response assumptions are still not causal estimates, and all positive scenario contribution remains simulated rather than observed profit.
+
+
+## New category forecast run results (2026-12-09)
+
+The completed category-forecast extension selected **trailing 28-index mean** after three expanding-window development folds. Its pooled WAPE was **36.31%**, compared with **45.47%** for the repeating seven-index seasonal-naive baseline. The method was selected from development-only data (DAY ≤ 604); the sealed final holdout was not reopened.
+
+The resulting forecast covers 345 department/commodity categories and 107 sequential DAY-index units, with total forecast classified-merchandise receipts of **1,251,448.69 dataset units**. The largest forecast categories included Beef (50,134.89), Soft Drinks (46,838.18), Fluid Milk Products (33,937.99), Cheese (30,899.31) and Frozen Meat/Meat Dinners (28,900.97).
+
+These are category-level retailer-receipt forecasts. They are not forecasts of SKU units, stockout-adjusted demand, margin or profit. The category extension has no separate sealed holdout, so report its 36.31% result as development validation rather than final out-of-time accuracy. Some low-volume categories have much higher individual-category WAPE than the pooled score; avoid presenting the pooled value as every category's accuracy.
