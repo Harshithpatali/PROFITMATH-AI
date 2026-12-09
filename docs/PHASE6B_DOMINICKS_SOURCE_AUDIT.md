@@ -9,11 +9,11 @@ Acquire a focused set of official Dominick's scanner files and test whether the 
 The workflow starts with four category datasets:
 
 - Analgesics (`ana`)
-- Cheeses (`che`)
 - Cereals (`cer`)
 - Snack Crackers (`sna`)
+- Soft Drinks (`sdr`)
 
-These are chosen because the published recovery study includes them and reports strong classification performance for these categories in its recovery exercise. The recovery paper's reported performance is a literature benchmark, not a guarantee of performance on this project’s downloaded copy.
+These categories are selected from the recovery paper's Table 3, which reports within-experiment label accuracy of 91.5%, 91.8%, 92.7% and 92.6%, respectively. These are the paper's reported results, not expected accuracy guarantees for this implementation. Toothpastes (`tpa`, 83.4%) is a planned secondary replication category. Cheese is excluded from the initial pilot because the same table reports only 36.4% within-experiment accuracy; it can be added later as a difficult-category robustness exercise.
 
 For each category the script downloads the official movement archive and corresponding UPC description CSV from the University of Chicago Booth/Kilts Center source page. The source page states that movement files are weekly store–UPC records and that CSV versions include `PRICE_HEX` and `PROFIT_HEX` full-precision fields. The script preserves the original downloads and hashes each file.
 
