@@ -40,6 +40,7 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
         "phase8_decision_stability.csv",
         "phase8_uplift_sensitivity.csv",
         "phase8_break_even_uplift.csv",
+        "phase8_product_category_forecast.csv",
     }
     try:
         archive = zipfile.ZipFile(io.BytesIO(raw_zip))
@@ -56,6 +57,7 @@ def load_phase8_artifact(raw_zip: bytes, holdout_metrics: list[dict], snapshot: 
             "phase4b_holdout_metrics": pd.DataFrame(holdout_metrics),
             "customer_segments": pd.read_csv(archive.open("phase8_customer_segment_summary.csv")),
             "top_categories": pd.read_csv(archive.open("phase8_product_category_intelligence.csv")),
+            "product_category_forecast": pd.read_csv(archive.open("phase8_product_category_forecast.csv")),
             "top_products": pd.read_csv(archive.open("phase8_top_products_by_receipts.csv")),
             "policy_comparison": pd.read_csv(archive.open("phase8_scenario_policy_comparison.csv")),
             "decision_stability": pd.read_csv(archive.open("phase8_decision_stability.csv")),
@@ -112,6 +114,7 @@ def read_neon_phase8_objects(
         "phase8_decision_stability.csv",
         "phase8_uplift_sensitivity.csv",
         "phase8_break_even_uplift.csv",
+        "phase8_product_category_forecast.csv",
     )
     objects: dict[str, bytes] = {}
     for filename in filenames:
@@ -138,6 +141,146 @@ def load_neon_phase8_data(snapshot: dict, config: dict[str, str]) -> dict:
     return data
 
 
+
+@st.cache_data(ttl=600, show_spinner=False)
+def read_forecast_diagnostics(
+    endpoint: str, access_key_id: str, secret_access_key: str, region: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read aggregate-only rolling-origin calibration diagnostics."""
+    import boto3
+    from botocore.config import Config
+
+    client = boto3.client(
+        "s3", endpoint_url=endpoint, aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key, region_name=region,
+        config=Config(s3={"addressing_style": "path"}, connect_timeout=8, read_timeout=20),
+    )
+    prefix = "profitmath/complete-journey/phase4b/"
+    calibration = client.get_object(
+        Bucket=NEON_BUCKET, Key=prefix + "phase4b_rolling_origin_calibration.csv"
+    )["Body"].read()
+    uncertainty = client.get_object(
+        Bucket=NEON_BUCKET, Key=prefix + "phase4b_rolling_origin_uncertainty.csv"
+    )["Body"].read()
+    return pd.read_csv(io.BytesIO(calibration)), pd.read_csv(io.BytesIO(uncertainty))
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def read_private_optimization_profiles(
+    endpoint: str, access_key_id: str, secret_access_key: str, region: str,
+) -> pd.DataFrame:
+    """Read identifier-free per-household forecast inputs from restricted storage."""
+    import boto3
+    from botocore.config import Config
+
+    client = boto3.client(
+        "s3", endpoint_url=endpoint, aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key, region_name=region,
+        config=Config(s3={"addressing_style": "path"}, connect_timeout=8, read_timeout=20),
+    )
+    key = "profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz"
+    body = client.get_object(Bucket=NEON_BUCKET, Key=key)["Body"].read()
+    profiles = pd.read_csv(io.BytesIO(body), compression="gzip")
+    required = {"forecast_receipts", "segment", "rfm_priority_score"}
+    if required - set(profiles.columns):
+        raise ValueError("Private optimization input has an unexpected schema")
+    if profiles.empty or profiles[list(required)].isna().any().any():
+        raise ValueError("Private optimization input is empty or incomplete")
+    if not profiles["segment"].isin(["low", "medium", "high"]).all():
+        raise ValueError("Private optimization input has an unknown forecast tier")
+    if (pd.to_numeric(profiles["forecast_receipts"], errors="coerce") <= 0).any():
+        raise ValueError("Private optimization inputs must have positive forecast receipts")
+    return profiles
+
+
+def optimize_interactive_scenario(
+    profiles: pd.DataFrame,
+    uplift_schedule: dict,
+    offer_depths: list[float],
+    uplift_multiplier: float,
+    gross_margin_rate: float,
+    variable_cost_rate: float,
+    existing_sales_redemption_share: float,
+    discount_funding_share: float,
+    campaign_cost_per_contact: float,
+    budget_share: float,
+    contact_share: float,
+) -> dict:
+    """Re-solve the MILP for user-supplied assumptions; return aggregate results only."""
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import coo_matrix
+
+    base = pd.to_numeric(profiles["forecast_receipts"], errors="raise").to_numpy(float)
+    segment_values = profiles["segment"].astype(str).tolist()
+    if len(base) == 0 or not np.isfinite(base).all() or (base <= 0).any():
+        raise ValueError("Optimization profiles must have finite positive forecast receipts")
+    depths = np.asarray(offer_depths, dtype=float)
+    uplift = np.asarray([uplift_schedule[segment] for segment in segment_values], dtype=float)
+    if uplift.shape != (len(base), len(depths)):
+        raise ValueError("Uplift schedule does not align with the private forecast profiles")
+    uplift *= float(uplift_multiplier)
+    incremental_receipts = base[:, None] * uplift
+    gross_increment = incremental_receipts * float(gross_margin_rate)
+    discount_cost = depths[None, :] * float(discount_funding_share) * (
+        base[:, None] * float(existing_sales_redemption_share) + incremental_receipts
+    )
+    variable_cost = incremental_receipts * float(variable_cost_rate)
+    campaign_cost = np.full_like(incremental_receipts, float(campaign_cost_per_contact))
+    contribution = gross_increment - discount_cost - variable_cost - campaign_cost
+    spend = discount_cost + campaign_cost
+
+    budget_cap = float(base.sum()) * float(budget_share)
+    contact_cap = min(len(base), int(np.floor(len(base) * float(contact_share))))
+    customer_count, offer_count = contribution.shape
+    n_variables = customer_count * offer_count
+    rows, cols, values = [], [], []
+    for customer in range(customer_count):
+        for offer in range(offer_count):
+            variable = customer * offer_count + offer
+            rows.extend([customer, customer_count, customer_count + 1])
+            cols.extend([variable, variable, variable])
+            values.extend([1.0, float(spend[customer, offer]), 1.0])
+    matrix = coo_matrix(
+        (values, (rows, cols)), shape=(customer_count + 2, n_variables)
+    ).tocsr()
+    upper = np.concatenate([np.ones(customer_count), [budget_cap, float(contact_cap)]])
+    result = milp(
+        c=-contribution.reshape(-1),
+        integrality=np.ones(n_variables, dtype=np.int32),
+        bounds=Bounds(np.zeros(n_variables), np.ones(n_variables)),
+        constraints=LinearConstraint(matrix, np.full(customer_count + 2, -np.inf), upper),
+        options={"time_limit": 30.0, "mip_rel_gap": 0.001},
+    )
+    if result.x is None or not result.success:
+        raise RuntimeError("Interactive optimization failed: " + result.message)
+    allocation = result.x.reshape(customer_count, offer_count) > 0.5
+    selected_rows, selected_cols = np.where(allocation)
+    if len(selected_rows) > contact_cap:
+        raise RuntimeError("Interactive optimizer exceeded the contact limit")
+    selected_spend = float(spend[selected_rows, selected_cols].sum())
+    if selected_spend > budget_cap + 1e-6:
+        raise RuntimeError("Interactive optimizer exceeded the budget")
+    return {
+        "households_selected": int(len(selected_rows)),
+        "promotion_spend": selected_spend,
+        "incremental_receipts": float(incremental_receipts[selected_rows, selected_cols].sum()),
+        "gross_profit_increment_assumption": float(gross_increment[selected_rows, selected_cols].sum()),
+        "discount_cost_assumption": float(discount_cost[selected_rows, selected_cols].sum()),
+        "variable_cost_assumption": float(variable_cost[selected_rows, selected_cols].sum()),
+        "campaign_cost_assumption": float(campaign_cost[selected_rows, selected_cols].sum()),
+        "expected_incremental_contribution": float(contribution[selected_rows, selected_cols].sum()),
+        "budget_cap": budget_cap,
+        "budget_remaining": max(0.0, budget_cap - selected_spend),
+        "contact_cap": int(contact_cap),
+        "offer_mix": {
+            f"{depth:.0%}": int(np.sum(selected_cols == index))
+            for index, depth in enumerate(depths)
+        },
+        "selected_customer_rows_or_assignments_exported": False,
+    }
+
+
 def read_neon_config() -> tuple[dict[str, str] | None, str | None]:
     """Read Streamlit's four Neon Object Storage settings without exposing values."""
     try:
@@ -156,6 +299,7 @@ def snapshot_to_dashboard(snapshot: dict) -> dict:
         "phase4b_holdout_metrics": pd.DataFrame(snapshot["phase4b_holdout_metrics"]),
         "customer_segments": pd.DataFrame(snapshot["customer_segments"]),
         "top_categories": pd.DataFrame(snapshot["top_categories"]),
+        "product_category_forecast": pd.DataFrame(),
         "top_products": pd.DataFrame(snapshot["top_products"]),
         "policy_comparison": pd.DataFrame(snapshot["policy_comparison"]),
         "decision_stability": pd.DataFrame([
@@ -262,6 +406,30 @@ else:
     data = snapshot_to_dashboard(snapshot)
     if published_config:
         st.sidebar.caption("Showing the built-in backup snapshot.")
+
+
+forecast_calibration = None
+forecast_uncertainty = None
+private_optimization_profiles = None
+if published_config:
+    try:
+        forecast_calibration, forecast_uncertainty = read_forecast_diagnostics(
+            published_config["AWS_ENDPOINT_URL_S3"],
+            published_config["AWS_ACCESS_KEY_ID"],
+            published_config["AWS_SECRET_ACCESS_KEY"],
+            published_config["AWS_REGION"],
+        )
+    except Exception:
+        forecast_calibration, forecast_uncertainty = None, None
+    try:
+        private_optimization_profiles = read_private_optimization_profiles(
+            published_config["AWS_ENDPOINT_URL_S3"],
+            published_config["AWS_ACCESS_KEY_ID"],
+            published_config["AWS_SECRET_ACCESS_KEY"],
+            published_config["AWS_REGION"],
+        )
+    except Exception:
+        private_optimization_profiles = None
 
 segments = data["customer_segments"]
 categories = data["top_categories"]
@@ -496,6 +664,56 @@ with tab_forecast:
             "frozen before the final test period."
         )
 
+
+    st.markdown("#### How consistent were forecasts across development test periods?")
+    if forecast_calibration is not None and not forecast_calibration.empty:
+        receipt_calibration = forecast_calibration.loc[
+            (forecast_calibration["target"] == "retailer_receipts")
+            & (forecast_calibration["model"] == "historical_rate_x_customer_mean")
+        ]
+        if not receipt_calibration.empty:
+            calibration_plot = receipt_calibration.groupby("forecast_bin", as_index=True).agg(
+                mean_predicted=("mean_predicted", "mean"),
+                mean_actual=("mean_actual", "mean"),
+            ).rename(columns={
+                "mean_predicted": "Average predicted receipts",
+                "mean_actual": "Average actual receipts",
+            })
+            st.line_chart(calibration_plot)
+            st.caption(
+                "Predicted and actual averages closer together indicate better group-level calibration. "
+                "These are aggregate rolling-validation bins, not household-level predictions."
+            )
+        if forecast_uncertainty is not None and not forecast_uncertainty.empty:
+            receipt_errors = forecast_uncertainty.loc[
+                (forecast_uncertainty["target"] == "retailer_receipts")
+                & (forecast_uncertainty["model"] == "historical_rate_x_customer_mean")
+            ]
+            if not receipt_errors.empty:
+                st.markdown("**Observed development forecast-error range**")
+                st.dataframe(receipt_errors[[
+                    "fold", "mae", "mae_bootstrap_95ci_low", "mae_bootstrap_95ci_high",
+                    "residual_p05", "residual_p95", "absolute_error_p90",
+                ]].rename(columns={
+                    "fold": "Test period",
+                    "mae": "Average absolute error",
+                    "mae_bootstrap_95ci_low": "MAE confidence lower",
+                    "mae_bootstrap_95ci_high": "MAE confidence upper",
+                    "residual_p05": "5th percentile signed error",
+                    "residual_p95": "95th percentile signed error",
+                    "absolute_error_p90": "90th percentile absolute error",
+                }), hide_index=True, use_container_width=True)
+                st.caption(
+                    "The bootstrap interval describes uncertainty in each fold's average error. "
+                    "Residual percentiles describe past validation misses; they are not guaranteed "
+                    "prediction intervals for the next 107 time-index units."
+                )
+    else:
+        st.info(
+            "Rolling-origin calibration diagnostics will appear after the updated development-only "
+            "validation workflow completes."
+        )
+
 with tab_customers:
     st.markdown("### Which customer groups are expected to bring in sales?")
     st.write(
@@ -586,6 +804,52 @@ with tab_products:
         "same product code. Fuel and miscellaneous sales are excluded from merchandise rankings."
     )
 
+    category_forecast = data.get("product_category_forecast", pd.DataFrame())
+    st.markdown("### What category sales could look like over the next forecast period")
+    st.write(
+        "This is a separate category-level forecast. It compares two daily forecasting baselines "
+        "across development-only historical windows, selects the one with lower pooled weighted "
+        "error, and applies it to the next 107 sequential time-index units."
+    )
+    if category_forecast is not None and not category_forecast.empty:
+        forecast_view = category_forecast.head(20).copy()
+        forecast_cols = [
+            col for col in [
+                "department", "commodity", "forecast_method",
+                "forecast_horizon_day_index_units", "forecast_retailer_receipts",
+                "validation_wape_pct",
+            ] if col in forecast_view.columns
+        ]
+        forecast_display = forecast_view[forecast_cols].rename(columns={
+            "department": "Department",
+            "commodity": "Product category",
+            "forecast_method": "Selected method",
+            "forecast_horizon_day_index_units": "Forecast time units",
+            "forecast_retailer_receipts": "Forecast sales (dataset units)",
+            "validation_wape_pct": "Development validation error (%)",
+        })
+        st.dataframe(forecast_display, hide_index=True, use_container_width=True)
+        if "forecast_retailer_receipts" in forecast_view.columns:
+            category_prediction_chart = forecast_view[["commodity", "forecast_retailer_receipts"]].rename(
+                columns={
+                    "commodity": "Product category",
+                    "forecast_retailer_receipts": "Forecast sales (dataset units)",
+                }
+            ).set_index("Product category")
+            st.bar_chart(category_prediction_chart)
+        product_forecast_meta = data.get("summary", {}).get("product_forecasting", {})
+        if product_forecast_meta:
+            st.caption(
+                f"Selected baseline: {product_forecast_meta.get('selected_method', 'not available')}. "
+                f"Development-only folds: {len(product_forecast_meta.get('validation_folds', []))}. "
+                "This is category-level retailer receipts, not SKU units or product profit."
+            )
+    else:
+        st.info(
+            "The category-level forecast will appear after the updated analysis pipeline "
+            "publishes its next results. Historical product rankings remain available."
+        )
+
 with tab_optimization:
     st.markdown("### Should the retailer spend money on promotions?")
     st.write(
@@ -597,6 +861,124 @@ with tab_optimization:
         "The response rates, margin, discount funding and campaign costs are assumptions for "
         "testing possible outcomes. They have not been measured in a randomised campaign."
     )
+
+
+    st.markdown("#### Recalculate the offer plan with your own assumptions")
+    if private_optimization_profiles is not None and data.get("summary"):
+        base_economics = data["summary"]["economics"]
+        base_scenario = base_economics["scenarios"]["base"]
+        uplift_schedule = base_economics["base_uplift_by_segment_and_depth"]
+        offer_depth_values = [float(value) for value in base_economics["offer_depths"]]
+        with st.form("interactive_optimizer"):
+            st.caption(
+                "Change the assumptions and submit to rerun the integer optimizer on the private "
+                "forecast profiles. Only aggregate results are displayed; household rows and selections "
+                "are never shown or downloaded."
+            )
+            i1, i2, i3 = st.columns(3)
+            with i1:
+                user_uplift = st.slider("Assumed customer response multiple", 0.0, 10.0, 1.0, 0.25)
+                user_margin = st.slider("Assumed gross margin (%)", 0.0, 80.0, float(base_scenario["gross_margin_rate"] * 100), 1.0)
+                user_variable = st.slider("Assumed extra operating cost (%)", 0.0, 50.0, float(base_scenario["incremental_variable_cost_rate"] * 100), 1.0)
+            with i2:
+                user_redemption = st.slider("Assumed baseline redemption (%)", 0.0, 100.0, float(base_scenario["existing_sales_redemption_share"] * 100), 1.0)
+                user_funding = st.slider("Retailer-funded discount share (%)", 0.0, 100.0, float(base_scenario["retailer_discount_funding_share"] * 100), 1.0)
+                user_campaign_cost = st.number_input("Campaign cost per contact (dataset units)", min_value=0.0, value=float(base_scenario["campaign_cost_per_contact"]), step=0.05)
+            with i3:
+                user_budget_share = st.slider("Promotion budget (% of forecast sales)", 0.0, 10.0, float(base_economics["budget_share_of_decision_population_forecast_receipts"] * 100), 0.25)
+                user_contact_share = st.slider("Maximum households contacted (%)", 0.0, 50.0, 20.0, 1.0)
+            run_optimizer = st.form_submit_button("Run optimization with these assumptions", type="primary")
+        if run_optimizer:
+            try:
+                live_result = optimize_interactive_scenario(
+                    private_optimization_profiles,
+                    uplift_schedule,
+                    offer_depth_values,
+                    user_uplift,
+                    user_margin / 100,
+                    user_variable / 100,
+                    user_redemption / 100,
+                    user_funding / 100,
+                    user_campaign_cost,
+                    user_budget_share / 100,
+                    user_contact_share / 100,
+                )
+                x1, x2, x3 = st.columns(3)
+                x1.metric("Households selected", f"{live_result['households_selected']:,}")
+                x2.metric("Promotion spend", number(live_result["promotion_spend"]))
+                x3.metric("Expected extra contribution", number(live_result["expected_incremental_contribution"]))
+                if live_result["households_selected"] == 0:
+                    st.success("No promotion is recommended under these assumptions.")
+                else:
+                    st.info(
+                        f"The optimizer selected {live_result['households_selected']:,} households "
+                        "in a simulated allocation. This is not a campaign contact list."
+                    )
+                st.dataframe(
+                    pd.DataFrame([
+                        {"Offer depth": depth, "Households selected": count}
+                        for depth, count in live_result["offer_mix"].items()
+                    ]),
+                    hide_index=True, use_container_width=True,
+                )
+                with st.expander("View aggregate cost and contribution breakdown"):
+                    st.json({
+                        key: value for key, value in live_result.items()
+                        if key not in {"offer_mix", "selected_customer_rows_or_assignments_exported"}
+                    })
+            except Exception as error:
+                st.error(f"The interactive optimization could not complete: {type(error).__name__}.")
+    else:
+        st.info(
+            "Interactive optimization becomes available after the updated analysis pipeline "
+            "publishes its restricted, identifier-free forecast inputs. The standard scenario "
+            "results below remain available."
+        )
+
+    with st.expander("Design a controlled promotion experiment"):
+        st.write(
+            "To replace the current assumptions with evidence, run a household-randomized pilot: "
+            "a no-offer control group and 5%, 10% and 15% offer groups. Assign households before "
+            "sending offers, stratify by forecast tier and prior shopping frequency, and analyze "
+            "results by assigned group (intention-to-treat). Redemption alone is not a causal effect."
+        )
+        st.caption(
+            "Enter the measured pre-period standard deviation of the planned business outcome and "
+            "the smallest improvement the business wants to detect. Do not use the optimizer's "
+            "assumed uplift as either input."
+        )
+        with st.form("experiment_power_calculator"):
+            baseline_sd = st.number_input(
+                "Measured baseline standard deviation (dataset units)",
+                min_value=0.0, value=0.0, step=1.0,
+            )
+            minimum_effect = st.number_input(
+                "Minimum detectable improvement (dataset units)",
+                min_value=0.0, value=0.0, step=1.0,
+            )
+            alpha = st.selectbox(
+                "Two-sided significance level",
+                [0.0167, 0.05, 0.10], index=0,
+                help="0.0167 applies a simple Bonferroni adjustment for three treatment-versus-control comparisons.",
+            )
+            desired_power = st.selectbox("Statistical power", [0.80, 0.90, 0.95], index=0)
+            calculate_power = st.form_submit_button("Calculate sample size")
+        if calculate_power:
+            try:
+                from scripts.promotion_experiment_design import calculate_two_arm_sample_size
+                sample = calculate_two_arm_sample_size(
+                    baseline_sd, minimum_effect, alpha=alpha, power=desired_power
+                )
+                st.success(
+                    f"Plan for approximately {sample['control_sample_size']:,} control households "
+                    f"and {sample['treatment_sample_size']:,} households per treatment arm."
+                )
+                st.caption(
+                    "This is a normal-approximation two-arm calculation. Add allowance for attrition "
+                    "and validate assumptions with an analyst before launching a multi-arm campaign."
+                )
+            except Exception as error:
+                st.error(str(error))
 
     scenario_names = list(policies["scenario"].dropna().astype(str).unique())
     default_index = next(
