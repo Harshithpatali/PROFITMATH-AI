@@ -85,3 +85,19 @@ The extra diagnostics are generated from the expanding-window validation forecas
 The current rolling-origin run publishes five analytical outputs (summary, fold metrics, paired MAE differences, calibration bins and forecast-error uncertainty) plus `phase4b_run_manifest.json`. The manifest records the source Parquet hash, workflow run/commit, analysis version, code/test hashes and output hashes.
 
 The new diagnostics are generated only from the four development folds. The write-once final holdout remains untouched.
+
+
+## New calibration and error-distribution run results (2026-12-09)
+
+The latest rolling-origin run completed all four expanding-window folds and published 260 calibration-bin rows and 26 fold/model uncertainty summaries. For the selected retailer-receipt baseline (historical purchase rate × customer mean daily receipts), the fold MAE and household-bootstrap 95% interval were:
+
+| Fold | MAE | Bootstrap 95% interval |
+|---|---:|---:|
+| 1 | 149.14 | 142.26–155.80 |
+| 2 | 143.74 | 136.97–150.88 |
+| 3 | 155.78 | 148.83–163.33 |
+| 4 | 152.32 | 146.30–159.17 |
+
+The pooled calibration-bin summaries show that low and middle forecast bins tended to underpredict average receipts, while the highest bins were closer to or slightly above observed means. This is a group-level diagnostic, not proof of individual household calibration.
+
+These intervals quantify uncertainty in fold MAE, not uncertainty around a particular household's next-107-index forecast. The final holdout remains sealed.
