@@ -1,0 +1,227 @@
+name: Phase 4B — One-Time Final Holdout Evaluation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phase4b-final-holdout.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: profitmath-phase4b-final-holdout-write-once
+  cancel-in-progress: false
+
+jobs:
+  final-holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pinned modelling and storage dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'numpy==1.26.4' 'pandas==2.2.3' 'scipy==1.14.1' 'duckdb==1.2.2' 'lifetimes==0.11.3' boto3
+
+      - name: Download the frozen Phase 2E contract artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: profitmath-phase2e-analytical-contract
+          repository: Harshithpatali/PROFITMATH-AI
+          run-id: 48140374658
+          github-token: ${{ github.token }}
+          path: data/phase2e
+
+      - name: Verify source identity, row count and schema
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          import duckdb
+          cfg = json.loads(Path('data/reference/phase4b_holdout_freeze.json').read_text())
+          source = Path('data/phase2e/transaction_analytics_contract.parquet')
+          manifest = Path('data/phase2e/phase2e_analytical_contract.json')
+          if not source.is_file() or not manifest.is_file():
+              raise SystemExit('Frozen Phase 2E artifact is incomplete')
+          digest = hashlib.sha256(source.read_bytes()).hexdigest()
+          if digest != cfg['source']['sha256']:
+              raise SystemExit(f'Frozen source SHA mismatch: {digest}')
+          report = json.loads(manifest.read_text())
+          con = duckdb.connect()
+          count = con.execute('SELECT count(*) FROM read_parquet(?)', [str(source)]).fetchone()[0]
+          source_sql = str(source).replace("'", "''")
+          columns = {row[0] for row in con.execute(f"DESCRIBE SELECT * FROM read_parquet('{source_sql}')").fetchall()}
+          days = [int(row[0]) for row in con.execute('''
+              SELECT DISTINCT try_cast(DAY AS BIGINT)
+              FROM read_parquet(?) WHERE try_cast(DAY AS BIGINT) IS NOT NULL ORDER BY 1
+          ''', [str(source)]).fetchall()]
+          con.close()
+          required = {'household_key', 'DAY', 'SALES_VALUE', 'customer_receipt_value_eligible'}
+          if count != report['transaction_contract']['total_transaction_rows']:
+              raise SystemExit('Phase 2E row count does not match its manifest')
+          if count != cfg['source']['expected_transaction_rows']:
+              raise SystemExit('Phase 2E row count does not match the freeze')
+          if required - columns:
+              raise SystemExit(f'Missing required contract columns: {sorted(required - columns)}')
+          if len(days) != cfg['split']['distinct_day_values']:
+              raise SystemExit('Distinct DAY count differs from the frozen split')
+          development_count = int(len(days) * cfg['split']['development_share'])
+          observed = {
+              'development_day_count': development_count,
+              'train_end_day': days[development_count - 1],
+              'holdout_start_day': days[development_count],
+              'holdout_end_day': days[-1],
+              'forecast_horizon_day_index_difference': days[-1] - days[development_count - 1],
+          }
+          for key, value in observed.items():
+              if value != cfg['split'][key]:
+                  raise SystemExit(f'Frozen split mismatch for {key}: {value}')
+          print('Frozen source and temporal metadata verified; holdout outcomes not queried.')
+          print('Rows:', count, 'SHA-256:', digest, 'DAY values:', len(days))
+          PY
+
+      - name: Compile, test and preflight the frozen evaluator
+        run: |
+          python -m py_compile scripts/phase4b_final_holdout_evaluation.py tests/test_phase4b_final_holdout_evaluation.py
+          python -m unittest discover -s tests -p 'test_phase4b_final_holdout_evaluation.py' -v
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import duckdb, lifetimes, numpy, pandas, scipy
+          cfg = json.loads(Path('data/reference/phase4b_holdout_freeze.json').read_text())
+          assert cfg['selection']['bg_nbd_penalizer'] == 0.01
+          assert cfg['selection']['purchase_days_model'] == 'bg_nbd'
+          assert cfg['selection']['retailer_receipts_model'] == 'historical_rate_x_customer_mean'
+          print('Preflight imports:', numpy.__version__, pandas.__version__, scipy.__version__, duckdb.__version__)
+          print('Lifetimes:', getattr(lifetimes, '__version__', 'installed'))
+          PY
+
+      - name: Claim the one-time holdout slot in private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          import boto3
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          client = boto3.client(
+              's3', endpoint_url=os.environ['AWS_ENDPOINT_URL_S3'],
+              aws_access_key_id=os.environ['AWS_ACCESS_KEY_ID'],
+              aws_secret_access_key=os.environ['AWS_SECRET_ACCESS_KEY'],
+              region_name=os.environ['AWS_REGION'],
+              config=Config(s3={'addressing_style': 'path'}),
+          )
+          bucket = 'profitmath-ai-backup'
+          key = 'profitmath/complete-journey/phase4b-final-holdout/HOLDOUT_CONSUMED.json'
+          try:
+              client.head_object(Bucket=bucket, Key=key)
+          except ClientError as error:
+              code = str(error.response.get('Error', {}).get('Code', ''))
+              if code not in {'404', 'NoSuchKey', 'NotFound'}:
+                  raise
+          else:
+              raise SystemExit('The final holdout has already been consumed; refusing a second evaluation.')
+          marker = {
+              'status': 'consumed_before_scoring',
+              'created_at_utc': datetime.now(timezone.utc).isoformat(),
+              'github_run_id': os.environ['GITHUB_RUN_ID'],
+              'github_sha': os.environ['GITHUB_SHA'],
+              'reason': 'Write-once protection: the final 15% holdout can be evaluated only once.',
+          }
+          body = json.dumps(marker, indent=2).encode('utf-8')
+          client.put_object(Bucket=bucket, Key=key, Body=body, ContentType='application/json')
+          result = client.head_object(Bucket=bucket, Key=key)
+          if result['ContentLength'] != len(body):
+              raise RuntimeError('Holdout consumption marker could not be verified')
+          print('One-time holdout slot claimed. No retry can score this interval again.')
+          PY
+
+      - name: Run the frozen model assessment once
+        run: |
+          python scripts/phase4b_final_holdout_evaluation.py --input data/phase2e/transaction_analytics_contract.parquet --freeze-config data/reference/phase4b_holdout_freeze.json --output-dir reports/phase4b_final_holdout
+          test -s reports/phase4b_final_holdout/phase4b_final_holdout_summary.json
+          test -s reports/phase4b_final_holdout/phase4b_final_holdout_metrics.csv
+
+      - name: Validate aggregate-only output and frozen split
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          report = json.loads(Path('reports/phase4b_final_holdout/phase4b_final_holdout_summary.json').read_text())
+          if report['status'] != 'completed_final_holdout_assessment':
+              raise SystemExit('Final holdout status is not complete')
+          if report['split']['train_end_day'] != 604 or report['split']['holdout_start_day'] != 605 or report['split']['holdout_end_day'] != 711:
+              raise SystemExit('Final holdout boundary changed')
+          if report['export_policy'] != {
+              'household_level_predictions_exported': False,
+              'household_identifiers_exported': False,
+              'outputs_are_aggregate_only': True,
+          }:
+              raise SystemExit('Aggregate-only export policy failed')
+          if report['fit']['post_holdout_tuning_or_reselection'] is not False:
+              raise SystemExit('Unexpected post-holdout tuning')
+          for row in report['metrics']:
+              for key in ['mae', 'rmse', 'mean_error_pred_minus_actual', 'actual_total', 'predicted_total']:
+                  if not math.isfinite(row[key]):
+                      raise SystemExit(f'Non-finite metric: {row["target"]}.{row["model"]}.{key}')
+          print('Final holdout report passed checks. Selected models:')
+          for row in report['metrics']:
+              if row['model'] in {'bg_nbd', 'historical_rate_x_customer_mean'}:
+                  print(row['target'], row['model'], 'MAE=', row['mae'], 'RMSE=', row['rmse'], 'WAPE=', row['wape'])
+          PY
+
+      - name: Upload aggregate review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: profitmath-phase4b-final-holdout
+          path: reports/phase4b_final_holdout/*
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload aggregate report to private Neon Object Storage
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          client = boto3.client(
+              's3', endpoint_url=os.environ['AWS_ENDPOINT_URL_S3'],
+              aws_access_key_id=os.environ['AWS_ACCESS_KEY_ID'],
+              aws_secret_access_key=os.environ['AWS_SECRET_ACCESS_KEY'],
+              region_name=os.environ['AWS_REGION'],
+              config=Config(s3={'addressing_style': 'path'}),
+          )
+          bucket = 'profitmath-ai-backup'
+          prefix = 'profitmath/complete-journey/phase4b-final-holdout/'
+          files = sorted(path for path in Path('reports/phase4b_final_holdout').glob('*') if path.is_file())
+          if {path.name for path in files} != {
+              'phase4b_final_holdout_summary.json', 'phase4b_final_holdout_metrics.csv'
+          }:
+              raise SystemExit('Unexpected output set; refusing to publish non-aggregate files')
+          for path in files:
+              key = prefix + path.name
+              client.upload_file(str(path), bucket, key)
+              metadata = client.head_object(Bucket=bucket, Key=key)
+              if metadata['ContentLength'] != path.stat().st_size:
+                  raise RuntimeError('Neon object size mismatch: ' + key)
+              print('Verified aggregate object', key, metadata['ContentLength'])
+          PY
