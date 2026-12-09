@@ -11,6 +11,8 @@ on:
       - 'tests/test_phase8_customer_value_profit_decisions.py'
       - 'scripts/promotion_experiment_design.py'
       - 'tests/test_promotion_experiment_design.py'
+      - 'scripts/interactive_promotion_optimizer.py'
+      - 'tests/test_interactive_promotion_optimizer.py'
       - 'data/reference/phase8_assumptions.json'
       - 'data/reference/phase4b_holdout_freeze.json'
       - 'requirements.txt'
@@ -92,6 +94,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_phase8_customer_value_profit_decisions.py' -v
           python -m py_compile scripts/promotion_experiment_design.py tests/test_promotion_experiment_design.py
           python -m unittest discover -s tests -p 'test_promotion_experiment_design.py' -v
+          python -m py_compile scripts/interactive_promotion_optimizer.py tests/test_interactive_promotion_optimizer.py
+          python -m unittest discover -s tests -p 'test_interactive_promotion_optimizer.py' -v
 
       - name: Run Phase 8 customer and product decision analysis on development data only
         run: |
