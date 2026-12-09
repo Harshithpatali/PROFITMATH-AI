@@ -1,0 +1,411 @@
+{
+  "snapshot_version": "1.0.0",
+  "generated_on": "2026-12-09",
+  "provenance": {
+    "phase4b_workflow_run": "48296003418",
+    "phase8_workflow_run": "48297719302",
+    "phase8_artifact_id": "16280688622",
+    "source_transaction_rows": 2595732,
+    "source_sha256": "e9ce56a219a572488b2d128249799fa75b8a29e48ed2babd9f13cc82aafe6878",
+    "development_cutoff_day": 604,
+    "holdout_day_start": 605,
+    "holdout_day_end": 711,
+    "forecast_horizon_day_index_units": 107
+  },
+  "interpretation_notice": "Retailer-receipt forecasts are not customer lifetime profit. Promotion response, redemption, margin, variable cost, discount funding and campaign cost are illustrative assumptions, not randomized treatment estimates or retailer-approved finance inputs. Any positive figure is simulated scenario contribution, not observed company profit.",
+  "phase4b_holdout_metrics": [
+    {
+      "target": "purchase_days",
+      "model": "BG/NBD (selected)",
+      "mae": 5.7337,
+      "rmse": 8.5778,
+      "wape_pct": 38.88,
+      "predicted_total": 36260.95,
+      "actual_total": 36836
+    },
+    {
+      "target": "purchase_days",
+      "model": "Historical rate",
+      "mae": 5.8829,
+      "rmse": 8.814,
+      "wape_pct": 39.89,
+      "predicted_total": 36984.76,
+      "actual_total": 36836
+    },
+    {
+      "target": "purchase_days",
+      "model": "Zero",
+      "mae": 14.7462,
+      "rmse": 20.2902,
+      "wape_pct": 100,
+      "predicted_total": 0,
+      "actual_total": 36836
+    },
+    {
+      "target": "retailer_receipts",
+      "model": "Historical rate × customer mean (selected)",
+      "mae": 234.3873,
+      "rmse": 358.7355,
+      "wape_pct": 41.42,
+      "predicted_total": 1305040.93,
+      "actual_total": 1413644.39
+    },
+    {
+      "target": "retailer_receipts",
+      "model": "Historical rate × global mean",
+      "mae": 338.2489,
+      "rmse": 520.2306,
+      "wape_pct": 59.77,
+      "predicted_total": 1319161.08,
+      "actual_total": 1413644.39
+    },
+    {
+      "target": "retailer_receipts",
+      "model": "BG/NBD × global mean",
+      "mae": 331.194,
+      "rmse": 514.2905,
+      "wape_pct": 58.52,
+      "predicted_total": 1293344.58,
+      "actual_total": 1413644.39
+    }
+  ],
+  "customer_segments": [
+    {
+      "segment": "High",
+      "households": 830,
+      "forecast_receipts": 928244.31,
+      "forecast_receipt_share_pct": 71.13,
+      "mean_purchase_days_development": 134.69,
+      "mean_days_since_last_purchase": 5.15
+    },
+    {
+      "segment": "Medium",
+      "households": 829,
+      "forecast_receipts": 293822.44,
+      "forecast_receipt_share_pct": 22.51,
+      "mean_purchase_days_development": 66.69,
+      "mean_days_since_last_purchase": 14.27
+    },
+    {
+      "segment": "Low",
+      "households": 830,
+      "forecast_receipts": 82974.18,
+      "forecast_receipt_share_pct": 6.36,
+      "mean_purchase_days_development": 25.73,
+      "mean_days_since_last_purchase": 55.71
+    },
+    {
+      "segment": "No positive repeat forecast",
+      "households": 9,
+      "forecast_receipts": 0,
+      "forecast_receipt_share_pct": 0,
+      "mean_purchase_days_development": 1,
+      "mean_days_since_last_purchase": 522.56
+    }
+  ],
+  "top_categories": [
+    {
+      "department": "GROCERY",
+      "commodity": "SOFT DRINKS",
+      "retailer_receipts": 275556.09,
+      "households": 2373,
+      "receipt_share_pct": 4.54
+    },
+    {
+      "department": "MEAT",
+      "commodity": "BEEF",
+      "retailer_receipts": 262604.02,
+      "households": 2182,
+      "receipt_share_pct": 4.33
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "FLUID MILK PRODUCTS",
+      "retailer_receipts": 161234.22,
+      "households": 2379,
+      "receipt_share_pct": 2.66
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "CHEESE",
+      "retailer_receipts": 149451.61,
+      "households": 2295,
+      "receipt_share_pct": 2.46
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "FRZN MEAT/MEAT DINNERS",
+      "retailer_receipts": 131295.27,
+      "households": 1995,
+      "receipt_share_pct": 2.16
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "BEERS/ALES",
+      "retailer_receipts": 124573.7,
+      "households": 1524,
+      "receipt_share_pct": 2.05
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "BAG SNACKS",
+      "retailer_receipts": 122340.27,
+      "households": 2308,
+      "receipt_share_pct": 2.02
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "BAKED BREAD/BUNS/ROLLS",
+      "retailer_receipts": 120960.63,
+      "households": 2369,
+      "receipt_share_pct": 1.99
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "FROZEN PIZZA",
+      "retailer_receipts": 119689.34,
+      "households": 1966,
+      "receipt_share_pct": 1.97
+    },
+    {
+      "department": "GROCERY",
+      "commodity": "COLD CEREAL",
+      "retailer_receipts": 92272.52,
+      "households": 2064,
+      "receipt_share_pct": 1.52
+    }
+  ],
+  "excluded_nonmerchandise_receipts": [
+    {
+      "class": "gasoline_or_fuel",
+      "transactions": 20805,
+      "households": 1360,
+      "retailer_receipts": 532827.23
+    },
+    {
+      "class": "miscellaneous_sales",
+      "transactions": 16416,
+      "households": 2048,
+      "retailer_receipts": 44515.84
+    }
+  ],
+  "policy_comparison": [
+    {
+      "scenario": "Conservative",
+      "policy": "No action",
+      "contribution": 0,
+      "contacts": 0
+    },
+    {
+      "scenario": "Conservative",
+      "policy": "Random 5%",
+      "contribution": -2444.49,
+      "contacts": 497
+    },
+    {
+      "scenario": "Conservative",
+      "policy": "Forecast-value 5%",
+      "contribution": -6246.15,
+      "contacts": 497
+    },
+    {
+      "scenario": "Conservative",
+      "policy": "RFM-priority 5%",
+      "contribution": -5512.68,
+      "contacts": 497
+    },
+    {
+      "scenario": "Conservative",
+      "policy": "Scenario MILP",
+      "contribution": 0,
+      "contacts": 0
+    },
+    {
+      "scenario": "Base",
+      "policy": "No action",
+      "contribution": 0,
+      "contacts": 0
+    },
+    {
+      "scenario": "Base",
+      "policy": "Random 5%",
+      "contribution": -2982.76,
+      "contacts": 497
+    },
+    {
+      "scenario": "Base",
+      "policy": "Forecast-value 5%",
+      "contribution": -7595.74,
+      "contacts": 497
+    },
+    {
+      "scenario": "Base",
+      "policy": "RFM-priority 5%",
+      "contribution": -6706.24,
+      "contacts": 497
+    },
+    {
+      "scenario": "Base",
+      "policy": "Scenario MILP",
+      "contribution": 0,
+      "contacts": 0
+    },
+    {
+      "scenario": "Optimistic",
+      "policy": "No action",
+      "contribution": 0,
+      "contacts": 0
+    },
+    {
+      "scenario": "Optimistic",
+      "policy": "Random 5%",
+      "contribution": -3124.31,
+      "contacts": 497
+    },
+    {
+      "scenario": "Optimistic",
+      "policy": "Forecast-value 5%",
+      "contribution": -7745.8,
+      "contacts": 497
+    },
+    {
+      "scenario": "Optimistic",
+      "policy": "RFM-priority 5%",
+      "contribution": -6855.53,
+      "contacts": 497
+    },
+    {
+      "scenario": "Optimistic",
+      "policy": "Scenario MILP",
+      "contribution": 0,
+      "contacts": 0
+    }
+  ],
+  "sensitivity": [
+    {
+      "uplift_multiplier": 0.5,
+      "contacts": 0,
+      "contribution": 0,
+      "spend": 0
+    },
+    {
+      "uplift_multiplier": 1,
+      "contacts": 0,
+      "contribution": 0,
+      "spend": 0
+    },
+    {
+      "uplift_multiplier": 1.5,
+      "contacts": 0,
+      "contribution": 0,
+      "spend": 0
+    },
+    {
+      "uplift_multiplier": 2,
+      "contacts": 0,
+      "contribution": 0,
+      "spend": 0
+    },
+    {
+      "uplift_multiplier": 3,
+      "contacts": 0,
+      "contribution": 0,
+      "spend": 0
+    },
+    {
+      "uplift_multiplier": 4,
+      "contacts": 497,
+      "contribution": 1324.74,
+      "spend": 14067.46
+    },
+    {
+      "uplift_multiplier": 5,
+      "contacts": 497,
+      "contribution": 4298.23,
+      "spend": 14942.02
+    },
+    {
+      "uplift_multiplier": 7.5,
+      "contacts": 497,
+      "contribution": 11731.97,
+      "spend": 17128.41
+    },
+    {
+      "uplift_multiplier": 10,
+      "contacts": 497,
+      "contribution": 20109.14,
+      "spend": 39127.1
+    },
+    {
+      "uplift_multiplier": 15,
+      "contacts": 497,
+      "contribution": 36474.79,
+      "spend": 39151.22
+    },
+    {
+      "uplift_multiplier": 20,
+      "contacts": 497,
+      "contribution": 51365.24,
+      "spend": 39151.1
+    }
+  ],
+  "break_even": [
+    {
+      "segment": "Low",
+      "offer_depth": "5%",
+      "median_required_uplift_multiplier": 9.74
+    },
+    {
+      "segment": "Medium",
+      "offer_depth": "5%",
+      "median_required_uplift_multiplier": 4.54
+    },
+    {
+      "segment": "High",
+      "offer_depth": "5%",
+      "median_required_uplift_multiplier": 3.57
+    },
+    {
+      "segment": "Low",
+      "offer_depth": "10%",
+      "median_required_uplift_multiplier": 10.52
+    },
+    {
+      "segment": "Medium",
+      "offer_depth": "10%",
+      "median_required_uplift_multiplier": 6.34
+    },
+    {
+      "segment": "High",
+      "offer_depth": "10%",
+      "median_required_uplift_multiplier": 5.03
+    },
+    {
+      "segment": "Low",
+      "offer_depth": "15%",
+      "median_required_uplift_multiplier": 19.01
+    },
+    {
+      "segment": "Medium",
+      "offer_depth": "15%",
+      "median_required_uplift_multiplier": 10.82
+    },
+    {
+      "segment": "High",
+      "offer_depth": "15%",
+      "median_required_uplift_multiplier": 8.6
+    }
+  ],
+  "constraints": {
+    "decision_population": 2489,
+    "budget_share_of_forecast_receipts_pct": 3,
+    "budget_cap_dataset_units": 39151.23,
+    "contact_share_pct": 20,
+    "contact_cap": 497,
+    "offer_depths_pct": [
+      5,
+      10,
+      15
+    ]
+  }
+}
