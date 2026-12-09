@@ -39,7 +39,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_phase6c_dominicks_mixture_feasibility.py' -v
       - name: Download official files and compute mixture feasibility diagnostics
         run: |
-          python scripts/phase6c_dominicks_mixture_feasibility.py \
+          PYTHONPATH=. python scripts/phase6c_dominicks_mixture_feasibility.py \
             --raw-dir data/raw/phase6c \
             --store-zones data/reference/dominicks_store_zones.csv \
             --output-dir reports/phase6c
