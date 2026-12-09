@@ -909,6 +909,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
             "budget_share_of_decision_population_forecast_receipts": float(config["budget_share_of_forecast_receipts"]),
             "contact_cap": contact_cap,
             "offer_depths": offer_depths,
+            "base_uplift_by_segment_and_depth": config["base_uplift_by_segment_and_depth"],
             "scenarios": config["scenarios"],
         },
         "decision_evaluation": {
