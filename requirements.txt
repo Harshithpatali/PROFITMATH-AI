@@ -4,3 +4,4 @@ pyarrow>=14
 scipy>=1.11
 matplotlib>=3.8
 statsmodels>=0.14
+streamlit>=1.41,<2
