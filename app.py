@@ -644,8 +644,8 @@ with tab_forecast:
                 ]].rename(columns={
                     "fold": "Test period",
                     "mae": "Average absolute error",
-                    "mae_bootstrap_95ci_low": "MAE confidence lower",
-                    "mae_bootstrap_95ci_high": "MAE confidence upper",
+                    "mae_bootstrap_95ci_low": "MAE 95% bootstrap lower",
+                    "mae_bootstrap_95ci_high": "MAE 95% bootstrap upper",
                     "residual_p05": "5th percentile signed error",
                     "residual_p95": "95th percentile signed error",
                     "absolute_error_p90": "90th percentile absolute error",
