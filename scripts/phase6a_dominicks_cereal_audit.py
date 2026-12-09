@@ -13,6 +13,28 @@ def sha(p):
         for b in iter(lambda:f.read(1024*1024),b""): h.update(b)
     return h.hexdigest()
 
+def prepare_upc_csv_for_duckdb(source:Path, normalized:Path):
+    """Transcode legacy single-byte UPC text to UTF-8 without dropping any CSV rows."""
+    raw=source.read_bytes()
+    if raw.startswith(b"\\xef\\xbb\\xbf"):
+        text=raw.decode("utf-8-sig")
+        detected="utf-8-sig"
+    else:
+        try:
+            raw.decode("utf-8")
+            return source,"utf-8"
+        except UnicodeDecodeError:
+            try:
+                text=raw.decode("cp1252")
+                detected="windows-1252"
+            except UnicodeDecodeError:
+                # Latin-1 maps every possible byte, so this fallback is lossless.
+                text=raw.decode("latin-1")
+                detected="latin-1"
+    with normalized.open("w",encoding="utf-8",newline="") as stream:
+        stream.write(text)
+    return normalized,detected
+
 def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     if not movement_zip.is_file() or movement_zip.stat().st_size==0: raise ValueError("Missing official wcer.zip")
     if not upc_csv.is_file() or upc_csv.stat().st_size==0: raise ValueError("Missing official upccer.csv")
@@ -34,7 +56,8 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute("SET preserve_insertion_order=false")
     con.execute(f"SET temp_directory={q(temp)}")
     con.execute(f"CREATE VIEW mv_raw AS SELECT * FROM read_csv_auto({q(movement)},header=true,sample_size=-1)")
-    con.execute(f"CREATE VIEW upc_raw AS SELECT * FROM read_csv_auto({q(upc_csv)},header=true,sample_size=-1)")
+    upc_for_query,upc_text_encoding=prepare_upc_csv_for_duckdb(upc_csv,extracted/"upccer_utf8.csv")
+    con.execute(f"CREATE VIEW upc_raw AS SELECT * FROM read_csv_auto({q(upc_for_query)},header=true,sample_size=-1)")
     mc={r[0].lower():r[0] for r in con.execute("DESCRIBE mv_raw").fetchall()}
     uc={r[0].lower():r[0] for r in con.execute("DESCRIBE upc_raw").fetchall()}
     required={"store","upc","week","move","price","profit","sale","ok"}
@@ -59,6 +82,8 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
     con.execute(f"CREATE TABLE products AS SELECT try_cast({col(uc,'upc')} AS BIGINT) upc{extra_sql} FROM upc_raw u")
     duplicates=con.execute("SELECT count(*) FROM (SELECT upc FROM products GROUP BY upc HAVING count(*)>1)").fetchone()[0]
     if duplicates: raise ValueError(f"UPC key is not unique: {duplicates} duplicate keys")
+    upc_row_count=con.execute("SELECT count(*) FROM products").fetchone()[0]
+    upc_distinct_count=con.execute("SELECT count(DISTINCT upc) FROM products").fetchone()[0]
     con.execute("CREATE TABLE joined AS SELECT m.*,p.upc AS matched_upc,p.* EXCLUDE(upc) FROM movement m LEFT JOIN products p USING(upc)")
     cur=con.execute("""SELECT count(*) movement_rows,count(DISTINCT store) stores,count(DISTINCT upc) upcs,
       count(DISTINCT week_no) week_count,min(week_no) first_week,max(week_no) last_week,
@@ -131,6 +156,8 @@ def run(movement_zip:Path, upc_csv:Path, out:Path, memory="4GB", threads=2):
         "movement_file":"wcer.zip","upc_file":"upccer.csv",
         "movement_sha256":sha(movement_zip),"upc_sha256":sha(upc_csv),
         "manual_reference":{"expected_upcs":490,"expected_movement_observations":6417055,"first_week":1,"last_week":399}},
+      "upc_inventory":{"rows":int(upc_row_count),"unique_upcs":int(upc_distinct_count),
+        "text_encoding":upc_text_encoding,"normalized_to_utf8":upc_for_query!=upc_csv},
       "movement_inventory":inventory,
       "sale_code_counts":[{"sale_code":r[0],"rows":int(r[1])} for r in sale_rows],
       "calendar":{"week_1_start":"1989-09-14","week_1_end":"1989-09-20",
