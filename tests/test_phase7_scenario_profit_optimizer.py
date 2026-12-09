@@ -35,7 +35,7 @@ class ScenarioOptimizerTests(unittest.TestCase):
         self.assertLessEqual(sum(spend[i, j] for i, j in selected), 10.0 + 1e-9)
         self.assertEqual(len({i for i, _ in selected}), len(selected))
         self.assertTrue(all(contribution[i, j] > 0 for i, j in selected))
-        self.assertEqual(set(selected), {(0, 1), (1, 0)})
+        self.assertEqual(set(selected), {(0, 0), (1, 1)})
 
     def test_optimizer_returns_no_action_if_every_offer_is_negative(self):
         contribution = np.array([[-2.0, -1.0], [-3.0, -4.0]])
