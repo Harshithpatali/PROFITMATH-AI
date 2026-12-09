@@ -33,7 +33,7 @@ class PromotionExperimentDesignTests(unittest.TestCase):
     def test_protocol_uses_intention_to_treat_and_household_randomization(self):
         protocol = experiment_protocol()
         self.assertEqual(protocol["randomization_unit"], "Household")
-        self.assertIn("intention-to-treat", protocol["primary_analysis"])
+        self.assertIn("intention-to-treat", protocol["primary_analysis"].lower())
         self.assertEqual(len(protocol["arms"]), 4)
         self.assertIn("Design template only", protocol["status"])
 
