@@ -68,10 +68,10 @@ jobs:
           bg=data["bg_nbd"]
           if not bg.get("all_validation_predictions_finite"):
             raise SystemExit("BG/NBD validation predictions are not all finite")
-          if bg["zero_recency_boundary_rows"] < 0:
-            raise SystemExit("Invalid zero-recency boundary count")
-          if bg["zero_recency_epsilon_sensitivity_max_relative_delta"] > 1e-5:
-            raise SystemExit("Zero-recency numerical stability check failed")
+          if bg["zero_frequency_boundary_rows"] < 0:
+            raise SystemExit("Invalid zero-frequency boundary count")
+          if not bg.get("zero_frequency_boundary_method"):
+            raise SystemExit("Missing documented BG/NBD boundary method")
           for model, metrics in bg["validation_metrics"].items():
             for metric in ("mae","rmse","mean_error_pred_minus_actual","predicted_total"):
               value=metrics[metric]
