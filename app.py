@@ -172,6 +172,7 @@ def read_forecast_diagnostics(
 @st.cache_data(ttl=600, show_spinner=False)
 def read_private_optimization_profiles(
     endpoint: str, access_key_id: str, secret_access_key: str, region: str,
+    expected_sha256: str, expected_rows: int,
 ) -> pd.DataFrame:
     """Read identifier-free per-household forecast inputs from restricted storage."""
     import boto3
@@ -184,7 +185,13 @@ def read_private_optimization_profiles(
     )
     key = "profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz"
     body = client.get_object(Bucket=NEON_BUCKET, Key=key)["Body"].read()
+    import hashlib
+    actual_sha256 = hashlib.sha256(body).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise ValueError("Private optimization input hash does not match the published run manifest")
     profiles = pd.read_csv(io.BytesIO(body), compression="gzip")
+    if len(profiles) != int(expected_rows):
+        raise ValueError("Private optimization input row count does not match the published run manifest")
     required = {"forecast_receipts", "segment"}
     if set(profiles.columns) != required:
         raise ValueError("Private optimization input has an unexpected schema")
@@ -346,11 +353,16 @@ if published_config and selected_source == "Latest published results":
     except Exception:
         forecast_calibration, forecast_uncertainty = None, None
     try:
+        private_manifest = data.get("run_manifest", {}).get("private_optimization_input", {})
+        if not private_manifest.get("sha256") or not private_manifest.get("row_count"):
+            raise ValueError("Published run manifest does not describe the private optimization input")
         private_optimization_profiles = read_private_optimization_profiles(
             published_config["AWS_ENDPOINT_URL_S3"],
             published_config["AWS_ACCESS_KEY_ID"],
             published_config["AWS_SECRET_ACCESS_KEY"],
             published_config["AWS_REGION"],
+            str(private_manifest["sha256"]),
+            int(private_manifest["row_count"]),
         )
     except Exception:
         private_optimization_profiles = None
