@@ -130,7 +130,8 @@ jobs:
           Path("reports/phase4b/phase4b_run_manifest.json").write_text(
               json.dumps(manifest, indent=2, allow_nan=False)
           )
-          test -s reports/phase4b/phase4b_run_manifest.json
+          if not Path("reports/phase4b/phase4b_run_manifest.json").is_file():
+              raise SystemExit("Rolling-origin run manifest was not created")
           PY
       - name: Upload aggregate results to private Neon Object Storage
         env:
