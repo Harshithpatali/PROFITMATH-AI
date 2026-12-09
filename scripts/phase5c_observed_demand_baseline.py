@@ -102,7 +102,7 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
     panel={k:int(v) for k,v in panel.items()}
     metric_records=[]
     for r in metrics.to_dict(orient="records"):
-        metric_records.append({k:(int(v) if k in ("fold_id","scored_purchase_days","actual_quantity_total","predicted_quantity_total") else (float(v) if math.isfinite(float(v)) else None)) for k,v in r.items()})
+        metric_records.append({k:(v if isinstance(v,str) else (int(v) if k in ("fold_id","scored_purchase_days","actual_quantity_total","predicted_quantity_total") else (float(v) if math.isfinite(float(v)) else None))) for k,v in r.items()})
     result={
       "phase":"5C","version":"1.0.0",
       "input":{"file":source.name,"sha256":hashlib.sha256(source.read_bytes()).hexdigest(),"source":"Neon PostgreSQL profitmath.product_store_day_panel"},
