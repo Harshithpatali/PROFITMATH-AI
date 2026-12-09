@@ -22,11 +22,6 @@ CATEGORIES = {
         "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wana_csv.zip",
         "upc_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upcana.csv",
     },
-    "che": {
-        "name": "Cheeses",
-        "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wche.zip",
-        "upc_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upcche.csv",
-    },
     "cer": {
         "name": "Cereals",
         "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wcer.zip",
@@ -36,6 +31,16 @@ CATEGORIES = {
         "name": "Snack Crackers",
         "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wsna.zip",
         "upc_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upcsna.csv",
+    },
+    "sdr": {
+        "name": "Soft Drinks",
+        "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wsdr.zip",
+        "upc_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upcsdr.csv",
+    },
+    "tpa": {
+        "name": "Toothpastes",
+        "movement_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/movement_csv-files/wtpa.zip",
+        "upc_url": "https://www.chicagobooth.edu/research/kilts/research-data/-/media/enterprise/centers/kilts/datasets/dominicks-dataset/upc_csv-files/upctpa.csv",
     },
 }
 
