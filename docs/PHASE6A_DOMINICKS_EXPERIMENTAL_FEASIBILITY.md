@@ -137,18 +137,11 @@ After Study 1, and only if its assignment roster and rollout dates are verified,
 - Correct for multiple category-level testing and distinguish pre-specified primary outcomes from exploratory heterogeneity.
 - Compare directional and approximate aggregate results with the published benchmarks without forcing estimates to match them.
 
-## Licensing and data-handling gate
+## Personal research scope and data handling
 
-The University of Chicago Booth Kilts Center states that the Dominick's data are for academic research purposes only and asks users to acknowledge the Kilts Center in working papers/publications.
+The Kilts Center describes Dominick's as being for academic research purposes only. The project owner has clarified that this is a personal, non-commercial research project. Phase 6B therefore proceeds as independent research using the official public download links. This does not grant a commercial license or permission to redistribute the source files.
 
-Because PROFITMATH AI is also intended as a public professional portfolio, the project must not assume that portfolio publication is covered by the academic-research restriction. Obtain written clarification from the Kilts Center before acquiring the files for this use, publishing derived results or displaying them in a public repository.
-
-Until that permission and the experiment-assignment evidence are resolved:
-
-- Do not download or mirror the raw dataset through unofficial sources.
-- Do not commit raw files, derived row-level data, or restricted artifacts to GitHub, B2 or Neon.
-- Do not build a workflow that automatically acquires the dataset.
-- Keep the experiment model gate closed.
+Raw source files are stored only in private Backblaze B2. They are not committed to GitHub, added to public workflow artifacts, or mirrored to public file hosts. Derived outputs are limited to aggregate audit summaries and model results. Any public-facing reuse beyond a personal research demonstration should continue to respect the source's stated research-use restriction.
 
 ## Decision
 
