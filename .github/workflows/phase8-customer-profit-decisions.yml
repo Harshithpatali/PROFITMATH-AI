@@ -9,6 +9,8 @@ on:
       - '.github/workflows/phase8-customer-profit-decisions.yml'
       - 'scripts/phase8_customer_value_profit_decisions.py'
       - 'tests/test_phase8_customer_value_profit_decisions.py'
+      - 'scripts/promotion_experiment_design.py'
+      - 'tests/test_promotion_experiment_design.py'
       - 'data/reference/phase8_assumptions.json'
       - 'data/reference/phase4b_holdout_freeze.json'
       - 'requirements.txt'
@@ -88,6 +90,8 @@ jobs:
         run: |
           python -m py_compile scripts/phase8_customer_value_profit_decisions.py tests/test_phase8_customer_value_profit_decisions.py
           python -m unittest discover -s tests -p 'test_phase8_customer_value_profit_decisions.py' -v
+          python -m py_compile scripts/promotion_experiment_design.py tests/test_promotion_experiment_design.py
+          python -m unittest discover -s tests -p 'test_promotion_experiment_design.py' -v
 
       - name: Run Phase 8 customer and product decision analysis on development data only
         run: |
@@ -199,8 +203,8 @@ jobs:
           bucket = 'profitmath-ai-backup'
           prefix = 'profitmath/complete-journey/phase8/'
           files = sorted(path for path in Path('reports/phase8').glob('*') if path.is_file())
-          if len(files) != 8:
-              raise SystemExit(f'Expected 8 aggregate outputs, found {len(files)}')
+          if len(files) != 9:
+              raise SystemExit(f'Expected 9 aggregate outputs, found {len(files)}')
           for path in files:
               key = prefix + path.name
               client.upload_file(str(path), bucket, key)
