@@ -54,8 +54,10 @@ class DominicksSourceAuditTests(unittest.TestCase):
             ],
             columns=["zone", "store", "week", "upc", "unit_price", "move"],
         )
-        activity, eligible_upcs = build_zone_diagnostics(frame)
+        activity, eligible_upcs, matrix_support = build_zone_diagnostics(frame)
         self.assertEqual(len(eligible_upcs), 1)
+        self.assertEqual(int(matrix_support.iloc[0]["expected_cells"]), 4)
+        self.assertEqual(int(matrix_support.iloc[0]["observed_cells"]), 4)
         self.assertEqual(str(eligible_upcs.iloc[0]["upc"]), "100")
         store4 = activity.loc[activity["store"].eq(4)].iloc[0]
         store5 = activity.loc[activity["store"].eq(5)].iloc[0]
