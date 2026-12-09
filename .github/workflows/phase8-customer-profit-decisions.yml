@@ -143,7 +143,51 @@ jobs:
           for row in report['decision_evaluation']['sensitivity_grid']:
               if not math.isfinite(row['expected_incremental_contribution_scenario']):
                   raise SystemExit('Non-finite scenario sensitivity result')
-          print('Phase 8 aggregate outputs validated.')
+          import hashlib, os
+          from datetime import datetime, timezone
+          code_paths = [
+              Path('scripts/phase8_customer_value_profit_decisions.py'),
+              Path('scripts/interactive_promotion_optimizer.py'),
+              Path('scripts/promotion_experiment_design.py'),
+              Path('data/reference/phase4b_holdout_freeze.json'),
+              Path('data/reference/phase8_assumptions.json'),
+          ]
+          def digest(path):
+              h = hashlib.sha256()
+              with path.open('rb') as stream:
+                  for block in iter(lambda: stream.read(8 * 1024 * 1024), b''):
+                      h.update(block)
+              return h.hexdigest()
+          manifest = {
+              'manifest_schema_version': '1.0.0',
+              'analysis_version': report['version'],
+              'created_at_utc': datetime.now(timezone.utc).isoformat(),
+              'github': {
+                  'repository': os.environ.get('GITHUB_REPOSITORY'),
+                  'commit_sha': os.environ.get('GITHUB_SHA'),
+                  'run_id': os.environ.get('GITHUB_RUN_ID'),
+                  'run_attempt': os.environ.get('GITHUB_RUN_ATTEMPT'),
+                  'workflow': os.environ.get('GITHUB_WORKFLOW'),
+              },
+              'source': {
+                  'sha256': report['source']['sha256'],
+                  'development_day_cutoff_inclusive': report['source']['development_day_cutoff_inclusive'],
+                  'forecast_horizon_day_index_units': report['source']['forecast_horizon_day_index_units'],
+                  'final_holdout_rows_queried': False,
+              },
+              'code_and_config_sha256': {
+                  str(path): digest(path) for path in code_paths
+              },
+              'aggregate_outputs_sha256': {
+                  path.name: {'sha256': digest(path), 'bytes': path.stat().st_size}
+                  for path in sorted(root.glob('*')) if path.is_file()
+              },
+              'private_profile_policy': report['private_storage'],
+          }
+          (root / 'phase8_run_manifest.json').write_text(
+              json.dumps(manifest, indent=2, allow_nan=False), encoding='utf-8'
+          )
+          print('Phase 8 aggregate outputs validated and run manifest created.')
           PY
 
       - name: Upload aggregate GitHub Actions artifact
@@ -207,8 +251,8 @@ jobs:
           bucket = 'profitmath-ai-backup'
           prefix = 'profitmath/complete-journey/phase8/'
           files = sorted(path for path in Path('reports/phase8').glob('*') if path.is_file())
-          if len(files) != 9:
-              raise SystemExit(f'Expected 9 aggregate outputs, found {len(files)}')
+          if len(files) != 10:
+              raise SystemExit(f'Expected 10 aggregate outputs, found {len(files)}')
           for path in files:
               key = prefix + path.name
               client.upload_file(str(path), bucket, key)
