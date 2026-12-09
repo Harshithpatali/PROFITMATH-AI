@@ -14,11 +14,11 @@ The repository combines household purchase modelling, retailer-receipt forecasti
 | Analytical data contract | Purpose-specific eligibility flags and Parquet views | Implemented |
 | Customer behaviour | BG/NBD and historical-rate purchase-day forecasts | Four rolling-origin folds and one final holdout complete; BG/NBD modestly improved holdout MAE |
 | Customer monetary forecasting | Historical purchase-rate × customer mean daily receipts | Four rolling folds and one-time holdout complete; selected baseline beat global-mean alternatives but underpredicted holdout aggregate receipts by 7.68% |
-| Product intelligence | Customer/product/category analysis | Phase 8 in progress |
+| Product intelligence | Classified-merchandise product/category receipt mix; customer-level product affinities kept private | Phase 8 analysis complete |
+| Scenario contribution decisions | Customer-level scenario economics and constrained MILP, benchmarked against no-action, random, forecast-value and RFM policies | Phase 8 analysis complete; no offers under current assumptions; break-even sensitivity included |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
 | Dominick's experimental pricing | Official source audit, mixture feasibility, price-history change windows and public Study 1 evidence audit | Descriptive evidence complete; original store–category roster and exact cereal experiment weeks remain unverified |
-| Incremental contribution-profit optimization | Scenario-based MILP allocation with no-action and heuristic benchmarks | Phase 7 implemented; response uplift and costs remain illustrative |
-| Stakeholder dashboard | No completed dashboard in this repository | Deferred until Phase 8 validation |
+| Stakeholder dashboard | Research interface not yet implemented | Next presentation layer; not a verified profit cockpit |
 
 ## Phase 4B final holdout
 
@@ -33,16 +33,18 @@ The customer-specific receipt baseline materially outperformed the global-mean a
 
 Full details: [Phase 4B final holdout report](docs/PHASE4B_FINAL_HOLDOUT_EVALUATION.md) · [Successful one-time workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48296003418).
 
-## Next analytical layer: Phase 8
+## Phase 8 — customer, product and scenario contribution decisions
 
-Phase 8 connects:
-1. Frozen customer purchase and receipt forecasts.
-2. Customer value profiles and purchase-frequency segments.
-3. Product/category demand and customer affinity insights.
-4. Forecast-horizon contribution scenarios using explicit margin and cost assumptions.
-5. Budget- and contact-constrained targeting policies compared with no-action, random and historical-value heuristics.
+Phase 8 connects the frozen forecasts to a customer-level decision engine and classified-merchandise intelligence.
 
-Any contribution result based on illustrative response or cost inputs is labelled as a scenario, not observed profit or causal uplift. The stakeholder dashboard is deferred until Phase 8 outputs pass validation.
+- **2,498** household profiles scored; **2,489** positive-forecast households formed the offer decision population.
+- Customer forecast terciles show the high tercile accounts for 71.13% of forecast retailer receipts (not profit).
+- Product/category rankings exclude gasoline/fuel and miscellaneous-sale classes; quantities are reported only within SKU where Phase 2E allows it.
+- Five policies are compared under a shared 3% forecast-receipt budget and 20% contact cap: no action, random 5%, forecast-value 5%, RFM 5% and a MILP choosing offer depth.
+- Conservative, base and optimistic MILP scenarios choose no offers under the current illustrative assumptions. The base-case sensitivity first produces a positive allocation at 4× the assumed response curve: 497 five-percent offers and 1,324.74 units of scenario contribution at 14,067.46 units of assumed spend.
+- The 4× result is a stress-test threshold, not an estimated causal response or observed company profit.
+
+The Phase 4B receipt model's 7.68% aggregate underprediction and substantial household-level error carry into the decision layer. All financial and response inputs remain explicitly illustrative. Full results: [Phase 8 report](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md) · [successful Phase 8 workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302) · [aggregate artifact](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302/artifacts/16280688622).
 
 ## Research tracks
 
@@ -93,4 +95,5 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Phase 6D — price-history change windows](docs/PHASE6D_DOMINICKS_PRICE_HISTORY.md)
 - [Phase 6E — public Study 1 evidence audit](docs/PHASE6E_DOMINICKS_STUDY1_EVIDENCE.md)
 - [Phase 7 — scenario-based profit allocation](docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md)
+- [Phase 8 — customer, product and profit decisions](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
