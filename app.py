@@ -185,8 +185,8 @@ def read_private_optimization_profiles(
     key = "profitmath/complete-journey/phase8/private/optimization_inputs.csv.gz"
     body = client.get_object(Bucket=NEON_BUCKET, Key=key)["Body"].read()
     profiles = pd.read_csv(io.BytesIO(body), compression="gzip")
-    required = {"forecast_receipts", "segment", "rfm_priority_score"}
-    if required - set(profiles.columns):
+    required = {"forecast_receipts", "segment"}
+    if set(profiles.columns) != required:
         raise ValueError("Private optimization input has an unexpected schema")
     if profiles.empty or profiles[list(required)].isna().any().any():
         raise ValueError("Private optimization input is empty or incomplete")
