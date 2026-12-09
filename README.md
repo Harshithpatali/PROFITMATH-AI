@@ -18,7 +18,7 @@ The repository combines household purchase modelling, retailer-receipt forecasti
 | Scenario contribution decisions | Customer-level scenario economics and constrained MILP, benchmarked against no-action, random, forecast-value and RFM policies | Phase 8 analysis complete; no offers under current assumptions; break-even sensitivity included |
 | Observational price research | Transaction-level price candidates, support and endogeneity diagnostics | Feasibility only; no causal elasticity |
 | Dominick's experimental pricing | Official source audit, mixture feasibility, price-history change windows and public Study 1 evidence audit | Descriptive evidence complete; original store–category roster and exact cereal experiment weeks remain unverified |
-| Stakeholder dashboard | Research interface not yet implemented | Next presentation layer; not a verified profit cockpit |
+| Stakeholder dashboard | Streamlit research dashboard with aggregate snapshot, model evaluation, segment/product summaries and scenario policies | Implemented as a portfolio interface; local run instructions documented; not deployed or a live profit cockpit |
 
 ## Phase 4B final holdout
 
@@ -45,6 +45,17 @@ Phase 8 connects the frozen forecasts to a customer-level decision engine and cl
 - The 4× result is a stress-test threshold, not an estimated causal response or observed company profit.
 
 The Phase 4B receipt model's 7.68% aggregate underprediction and substantial household-level error carry into the decision layer. All financial and response inputs remain explicitly illustrative. Full results: [Phase 8 report](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md) · [successful Phase 8 workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302) · [aggregate artifact](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302/artifacts/16280688622).
+
+## Research dashboard
+
+A Streamlit stakeholder-facing research dashboard is now implemented in `app.py`. Run it locally with:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The dashboard provides aggregate holdout metrics, customer forecast tiers, merchandise product/category rankings, scenario policy comparisons, budget constraints, uplift sensitivity and break-even assumptions. It can load a refreshed Phase 8 aggregate GitHub Actions ZIP. It does not display customer IDs or individual predictions, and it is not connected to campaign execution or private raw data. See [dashboard documentation](docs/PHASE8_DASHBOARD.md).
 
 ## Research tracks
 
@@ -96,4 +107,5 @@ Never place secret values in code, issues, logs or artifacts. Review each source
 - [Phase 6E — public Study 1 evidence audit](docs/PHASE6E_DOMINICKS_STUDY1_EVIDENCE.md)
 - [Phase 7 — scenario-based profit allocation](docs/PHASE7_SCENARIO_PROFIT_OPTIMIZER.md)
 - [Phase 8 — customer, product and profit decisions](docs/PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md)
+- [Phase 8 — Streamlit research dashboard](docs/PHASE8_DASHBOARD.md)
 - [Portfolio readiness and completion gates](docs/PORTFOLIO_READINESS.md)
