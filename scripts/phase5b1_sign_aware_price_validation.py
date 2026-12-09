@@ -130,6 +130,23 @@ def run(transaction_csv: Path, product_csv: Path, out: Path, memory_limit: str =
           AND retail_disc_n IS NOT NULL AND coupon_match_disc_n IS NOT NULL
           AND regular_shelf_price_candidate IS NOT NULL
           AND loyalty_discounted_price_candidate IS NOT NULL""").fetchdf().iloc[0].to_dict()
+    mismatch_path = out/"retail_disc_identity_mismatch_rows.csv"
+    con.execute(f"""COPY (
+        SELECT household_key, BASKET_ID, DAY, PRODUCT_ID, STORE_ID,
+          quantity_n, sales_n, retail_disc_n, coupon_match_disc_n,
+          regular_shelf_price_candidate, loyalty_discounted_price_candidate,
+          abs(regular_shelf_price_candidate-loyalty_discounted_price_candidate) AS absolute_candidate_gap,
+          abs(retail_disc_n/quantity_n) AS theoretical_gap
+        FROM raw_audit
+        WHERE product_class='classified_merchandise'
+          AND quantity_n>0 AND sales_n>0
+          AND retail_disc_n IS NOT NULL AND coupon_match_disc_n IS NOT NULL
+          AND regular_shelf_price_candidate IS NOT NULL
+          AND loyalty_discounted_price_candidate IS NOT NULL
+          AND ((retail_disc_n<>0) <>
+            (abs(regular_shelf_price_candidate-loyalty_discounted_price_candidate)>1e-9))
+        ORDER BY abs(retail_disc_n/quantity_n), household_key, BASKET_ID
+    ) TO {q(mismatch_path)} (HEADER, DELIMITER ',')""")
     history_path = out/"product_store_price_history.csv"
     con.execute(f"""COPY (
         SELECT PRODUCT_ID, STORE_ID,
@@ -190,7 +207,7 @@ def run(transaction_csv: Path, product_csv: Path, out: Path, memory_limit: str =
             "contribution_profit_estimated":False
         },
         "modeling_gates":{"price_elasticity_estimation_approved":False,"zero_demand_forecasting_approved":False,"promotion_join_approved":False},
-        "outputs":["phase5b1_sign_aware_price_validation.json","retail_disc_sign_reconciliation.csv","product_store_price_history.csv"],
+        "outputs":["phase5b1_sign_aware_price_validation.json","retail_disc_sign_reconciliation.csv","retail_disc_identity_mismatch_rows.csv","product_store_price_history.csv"],
         "models_fitted":False
     }
     (out/"phase5b1_sign_aware_price_validation.json").write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
