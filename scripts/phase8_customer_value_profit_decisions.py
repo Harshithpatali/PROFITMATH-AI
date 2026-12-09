@@ -724,7 +724,7 @@ def run(input_path: Path, freeze_path: Path, assumptions_path: Path, output_dir:
     private_output_dir.mkdir(parents=True, exist_ok=True)
     private_profiles = customers.loc[
         customers["forecast_receipts"] > 0,
-        ["forecast_receipts", "forecast_value_segment", "rfm_priority_score"],
+        ["forecast_receipts", "forecast_value_segment"],
     ].rename(columns={
         "forecast_receipts": "forecast_receipts",
         "forecast_value_segment": "segment",
