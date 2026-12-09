@@ -45,4 +45,6 @@ The application continues to use the frozen Phase 4B holdout results embedded in
 
 The dashboard workflow compiles \`app.py\`, validates the aggregate snapshot for required fields and absence of household-level identifiers, then launches the app with Streamlit's \`AppTest\` harness.
 
-[Dashboard CI workflow](../.github/workflows/phase8-dashboard-check.yml).
+[Dashboard CI workflow](../.github/workflows/phase8-dashboard-check.yml) · [successful dashboard smoke test, run 48299151250](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48299151250).
+
+The current test environment pins PyArrow 17.0.0 with NumPy 1.26.4, matching the project modelling workflow's NumPy constraint.
