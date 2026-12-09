@@ -70,7 +70,7 @@ def main():
    fit_errors.append(str(penalty)+": invalid parameters")
   except Exception as e: fit_errors.append(str(penalty)+": "+type(e).__name__+": "+str(e))
  if bg is None: raise SystemExit("BG/NBD fit failed: "+" | ".join(fit_errors))
- events=bg_predict(bg,s.frequency,s.recency,s.T,float(horizon))
+ events=bg_predict(bg,s.frequency,s.recency,s["T"],float(horizon))
  # Gamma-Gamma diagnostics use repeat buyers only; one-time buyers are not fitted.
  rep=s[s.frequency>0].copy(); rho=pval=float("nan"); ci=[float("nan"),float("nan")]
  gate=False; reason="insufficient_repeat_customers"; gg=None; gg_error=None
