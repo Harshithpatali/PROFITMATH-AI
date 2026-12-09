@@ -117,7 +117,7 @@ def require_fields(frame: pd.DataFrame, category: str) -> None:
         raise ValueError(f"{category}: missing movement fields {missing}")
 
 
-def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     require_fields(frame, "movement")
     data = frame.copy()
     for column in ["store", "week", "move", "price", "qu", "profit", "ok"]:
@@ -142,6 +142,7 @@ def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataF
     )
     data["valid_movement"] = data["move"].notna() & np.isfinite(data["move"]) & data["move"].ge(0)
     key_duplicates = int(data.duplicated(["store", "upc", "week"], keep=False).sum())
+    activity = data.loc[data["valid_movement"] & data["zone"].notna(), ["zone", "store", "week", "move"]].copy()
     valid = data.loc[data["valid_price"] & data["valid_movement"] & data["zone"].notna()].copy()
     valid["log_unit_price"] = np.log(valid["unit_price"])
     valid["sales_dollars"] = valid["price"] * valid["move"] / valid["qu"]
@@ -168,23 +169,23 @@ def prepare_category(frame: pd.DataFrame, zones: pd.DataFrame) -> tuple[pd.DataF
         "hex_price_field_present": "price_hex" in data.columns,
         "hex_profit_field_present": "profit_hex" in data.columns,
     }
-    return valid, diagnostics
+    return valid, activity, diagnostics
 
 
-def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def build_zone_diagnostics(valid: pd.DataFrame, activity: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     store_week = (
-        valid.groupby(["zone", "store", "week"], observed=True)
+        activity.groupby(["zone", "store", "week"], observed=True)
         .agg(category_units=("move", "sum"), positive_movement_upcs=("move", lambda values: int(values.gt(0).sum())))
         .reset_index()
     )
-    week_counts = valid.groupby("zone", observed=True)["week"].nunique().to_dict()
+    week_counts = activity.groupby("zone", observed=True)["week"].nunique().to_dict()
     active_store_weeks = store_week.loc[store_week["category_units"].gt(0)]
     store_activity = (
         active_store_weeks.groupby(["zone", "store"], observed=True)
         .agg(active_weeks=("week", "nunique"))
         .reset_index()
     )
-    all_store_zones = valid[["zone", "store"]].drop_duplicates()
+    all_store_zones = activity[["zone", "store"]].drop_duplicates()
     store_activity = all_store_zones.merge(store_activity, on=["zone", "store"], how="left")
     store_activity["active_weeks"] = store_activity["active_weeks"].fillna(0).astype(int)
     store_activity["zone_weeks"] = store_activity["zone"].map(week_counts).astype(int)
@@ -205,6 +206,8 @@ def build_zone_diagnostics(valid: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFr
     price_support["between_store_price_spread"] = (
         price_support["max_unit_price"] / price_support["min_unit_price"] - 1.0
     )
+    eligible_zones = set(int(value) for value in zone_sizes.index[zone_sizes.gt(3)])
+    price_support = price_support.loc[price_support["zone"].isin(eligible_zones)].copy()
     price_support["paper_price_variation_eligible"] = (
         price_support["stores_with_price"].ge(2)
         & price_support["between_store_price_spread"].gt(0.03)
@@ -277,14 +280,14 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
         upc_download = download(metadata["upc_url"], upc_csv)
         movement = read_csv_archive(movement_zip)
         upc_master, upc_diagnostics = read_upc_file(upc_csv)
-        movement, diagnostics = prepare_category(movement, zones)
+        movement, activity, diagnostics = prepare_category(movement, zones)
         movement_upcs = set(movement["upc"].dropna().astype(str))
         master_upcs = set(upc_master["upc"].dropna().astype(str))
         diagnostics["upc_master_unmatched_movement_upcs"] = int(len(movement_upcs - master_upcs))
         diagnostics["upc_master_movement_upc_coverage"] = (
             float(len(movement_upcs & master_upcs) / len(movement_upcs)) if movement_upcs else None
         )
-        store_activity, eligible_upcs, matrix_support = build_zone_diagnostics(movement)
+        store_activity, eligible_upcs, matrix_support = build_zone_diagnostics(movement, activity)
         category_name = metadata["name"]
         zone_rows.append(
             store_activity.assign(category=code).groupby(["category", "zone"], observed=True)
@@ -321,7 +324,7 @@ def run(raw_dir: Path, reference_path: Path, output_dir: Path) -> dict:
                 {"file": upc_csv.name, "path": str(upc_csv), "sha256": upc_download["sha256"], "bytes": upc_download["bytes"]},
             ]
         )
-        del movement, upc_master, store_activity, eligible_upcs, matrix_support
+        del movement, activity, upc_master, store_activity, eligible_upcs, matrix_support
     zone_summary = pd.concat(zone_rows, ignore_index=True) if zone_rows else pd.DataFrame()
     upc_summary = pd.concat(upc_rows, ignore_index=True) if upc_rows else pd.DataFrame()
     zone_summary.to_csv(output_dir / "phase6b_zone_activity_summary.csv", index=False)
