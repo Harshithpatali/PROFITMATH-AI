@@ -40,7 +40,7 @@ def run(source: Path, out: Path, memory_limit="4GB", threads=2):
         loyalty_card_price_candidate_weighted regular_price_candidate,
         non_loyalty_card_price_candidate_weighted discounted_price_candidate
       FROM tx
-      WHERE try_cast(day_index AS BIGINT)<=${validation_end}""")
+      WHERE try_cast(day_index AS BIGINT)<={validation_end}""")
     con.execute("""CREATE TABLE scored AS
       WITH features AS (
         SELECT p.*,d.day_rank,
