@@ -29,35 +29,39 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install 'duckdb==1.2.2' pandas boto3
-      - name: Download Phase 2E contract from Backblaze B2
+          pip install 'duckdb==1.2.2' pandas boto3 'psycopg[binary]>=3.2'
+      - name: Export curated observed-purchase panel from Neon PostgreSQL
         env:
-          B2_KEY_ID: ${{ secrets.BACKBLAZE_B2_KEY_ID }}
-          B2_APPLICATION_KEY: ${{ secrets.BACKBLAZE_B2_APPLICATION_KEY }}
-          B2_ENDPOINT: ${{ secrets.BACKBLAZE_B2_ENDPOINT }}
-          B2_REGION: ${{ secrets.BACKBLAZE_B2_REGION }}
-          B2_BUCKET: ${{ secrets.BACKBLAZE_B2_BUCKET_NAME }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
         run: |
           python - <<'PY'
-          import os,boto3
+          import os,psycopg
           from pathlib import Path
-          from botocore.config import Config
-          required=["B2_KEY_ID","B2_APPLICATION_KEY","B2_ENDPOINT","B2_REGION","B2_BUCKET"]
-          if any(not os.getenv(k) for k in required):
-              raise SystemExit("Missing Backblaze storage configuration")
-          client=boto3.client("s3",endpoint_url=os.environ["B2_ENDPOINT"],
-              aws_access_key_id=os.environ["B2_KEY_ID"],aws_secret_access_key=os.environ["B2_APPLICATION_KEY"],
-              region_name=os.environ["B2_REGION"],config=Config(s3={"addressing_style":"path"}))
-          key="analytics/complete-journey/phase2e/transaction_analytics_contract.parquet"
-          Path("data/phase2e").mkdir(parents=True,exist_ok=True)
-          client.download_file(os.environ["B2_BUCKET"],key,"data/phase2e/transaction_analytics_contract.parquet")
-          print("Downloaded Phase 2E analytical contract",key)
+          if not os.getenv("NEON_DATABASE_URL"):
+              raise SystemExit("Missing Neon database connection secret")
+          target=Path("data/phase5c/product_store_day_panel.csv")
+          target.parent.mkdir(parents=True,exist_ok=True)
+          sql="""COPY (
+            SELECT "PRODUCT_ID","STORE_ID",day_index,source_transaction_rows,purchasing_households,
+              quantity_units_within_product,retailer_receipts,
+              loyalty_card_price_candidate_weighted,non_loyalty_card_price_candidate_weighted
+            FROM profitmath.product_store_day_panel
+            ORDER BY "PRODUCT_ID","STORE_ID",day_index
+          ) TO STDOUT WITH (FORMAT CSV, HEADER TRUE)"""
+          with psycopg.connect(os.environ["NEON_DATABASE_URL"]) as conn:
+              with conn.cursor().copy(sql) as copy:
+                  with target.open("wb") as output:
+                      while chunk := copy.read():
+                          output.write(chunk)
+          if not target.is_file() or target.stat().st_size==0:
+              raise SystemExit("Neon export is empty")
+          print("Exported curated Neon product-store purchase-day panel",target.stat().st_size)
           PY
       - name: Test and execute Phase 5C
         run: |
           python -m py_compile scripts/phase5c_observed_demand_baseline.py tests/test_phase5c_observed_demand_baseline.py
           python -m unittest discover -s tests -p 'test_phase5c_observed_demand_baseline.py' -v
-          python scripts/phase5c_observed_demand_baseline.py --input data/phase2e/transaction_analytics_contract.parquet --output-dir reports/phase5c --memory-limit 4GB --threads 2
+          python scripts/phase5c_observed_demand_baseline.py --input data/phase5c/product_store_day_panel.csv --output-dir reports/phase5c --memory-limit 4GB --threads 2
       - name: Validate gates and route outputs to Neon or Backblaze B2
         env:
           AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
