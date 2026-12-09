@@ -6,6 +6,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pandas as pd
+from scipy.special import hyp2f1
 from lifetimes import BetaGeoFitter
 
 def q(p):
@@ -140,11 +141,39 @@ def main():
     if not all(np.isfinite(list(params.values()))) or any(v<=0 for v in params.values()):
       raise SystemExit("BG/NBD returned invalid parameters")
     scored=dev.loc[md.index,["household_key","frequency","recency","T"]].copy()
-    scored["bg_nbd_expected_validation_purchase_days"]=fit.conditional_expected_number_of_purchases_up_to_time(
-      float(val_days),
-      scored["frequency"].to_numpy(dtype=np.int64),
-      scored["recency"].to_numpy(dtype=np.float64),
-      scored["T"].to_numpy(dtype=np.float64)).astype(float)
+    # lifetimes 0.11.3 takes log(hyp2f1(...)) internally. For x=0 and
+    # a+b+x-1<0, the hypergeometric value can be negative; taking its log
+    # creates NaN even though the BG/NBD expectation itself is finite.
+    # Evaluate equation (10) directly for this boundary, preserving sign.
+    freq=scored["frequency"].to_numpy(dtype=np.float64)
+    recency=scored["recency"].to_numpy(dtype=np.float64)
+    age=scored["T"].to_numpy(dtype=np.float64)
+    horizon=float(val_days)
+    pred=fit.conditional_expected_number_of_purchases_up_to_time(
+      horizon,freq,recency,age).astype(float)
+    zero_frequency=(freq==0)
+    if zero_frequency.any():
+      r,alpha,beta_shape,dropout_shape=(float(fit.params_[k]) for k in ["r","alpha","a","b"])
+      x=freq[zero_frequency]
+      tx=recency[zero_frequency]
+      customer_age=age[zero_frequency]
+      z=horizon/(alpha+customer_age+horizon)
+      c=beta_shape+dropout_shape+x-1.0
+      h=hyp2f1(r+x,dropout_shape+x,c,z)
+      first=(beta_shape+dropout_shape+x-1.0)/(beta_shape-1.0)
+      second=1.0-h*((alpha+customer_age)/(alpha+customer_age+horizon))**(r+x)
+      # For x=0 the BG/NBD denominator is exactly one; recency cancels.
+      boundary_prediction=first*second
+      if not np.isfinite(boundary_prediction).all():
+        raise SystemExit("Direct BG/NBD boundary calculation returned non-finite values")
+      if (boundary_prediction < -1e-10).any():
+        raise SystemExit("Direct BG/NBD boundary calculation returned negative expectations")
+      pred[zero_frequency]=boundary_prediction
+    if not np.isfinite(pred).all():
+      bad=np.flatnonzero(~np.isfinite(pred))[:10].tolist()
+      raise SystemExit(f"BG/NBD returned non-finite validation predictions at row indices {bad}")
+    scored["bg_nbd_expected_validation_purchase_days"]=pred
+    scored["bg_nnd_zero_frequency_boundary"]=zero_frequency.astype(int)
     scored["historical_rate_baseline"]=np.where(scored["T"]>0,scored.frequency/scored["T"]*val_days,0.0)
     scored["zero_baseline"]=0.0
     scored=scored.merge(val,on="household_key",how="left")
@@ -180,9 +209,9 @@ def main():
       "development_descriptives":desc,
       "cohort_definition":"28-day bins from earliest development DAY index; not calendar months",
       "bg_nbd":{"fit_customers":int(len(md)),"penalizer_coef":float(fit.penalizer_coef),"parameters":params,
-        "validation_days":int(val_days),"validation_metrics":mm,
+        "zero_frequency_boundary_rows":int(zero_frequency.sum()),"zero_frequency_boundary_method":"direct BG/NBD equation (10) evaluation without log-transforming the signed hypergeometric term",\n        "validation_days":int(val_days),"validation_metrics":mm,
         "mae_difference_bg_nbd_minus_historical_rate_bootstrap_95ci":ci,
-        "beats_historical_rate_on_validation_mae":bool(mm["bg_nbd"]["mae"]<mm["historical_rate"]["mae"]),
+        "beats_historical_rate_on_validation_mae":bool(mm["bg_nbd"]["mae"]<mm["historical_rate"]["mae"]),\n        "all_validation_predictions_finite":bool(np.isfinite(pred).all()),
         "model_selection_rule":"Retain BG/NBD as candidate only if validation MAE beats historical-rate baseline; otherwise prefer the simpler baseline."},
       "limitations":["Final chronological holdout customer rows were not queried or used.",
         "BG/NBD models repeat-purchase activity, not monetary CLV or contribution profit.",
