@@ -1,5 +1,5 @@
 name: Phase 8 — Customer, Product and Profit Decision Intelligence
-# v1.0.2: classify merchandise-only product insights and report empty-allocation stability as uninformative.
+# v1.1.0: reproducible manifests, category sales forecasts, identifier-free interactive MILP inputs and experiment design.
 
 on:
   workflow_dispatch:
