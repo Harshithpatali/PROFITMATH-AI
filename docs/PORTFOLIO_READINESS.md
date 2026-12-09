@@ -10,10 +10,11 @@ This document distinguishes completed repository capabilities from research obje
 | Analytical contract | Documented row eligibility, key/grain checks and leakage-safe time boundaries | Implemented |
 | Customer behaviour | Multiple chronological backtests, baseline comparison, stability and uncertainty | Four rolling-origin folds plus a one-time final 15% assessment completed; BG/NBD modestly outperformed historical rate on purchase-day MAE |
 | Monetary forecasting | Assumption diagnostics, temporal stability, baseline comparison and uncertainty | Four rolling-origin folds plus one-time holdout completed; customer-specific historical-rate receipt baseline beat global-mean alternatives, but holdout MAE increased and total receipts were underpredicted by 7.68% |
+| Product intelligence | Product/category definitions, quantity eligibility and customer affinity | Phase 8 aggregates classified-merchandise receipts, uses Phase 2E eligibility for within-product quantity, and keeps customer-level affinity private |
+| Profit decision analysis | Scenario economics, decision constraints, benchmarks, sensitivity and uncertainty | Phase 8 compares five policies under budget/contact caps; optimizer selects no action under all three current scenarios; positive sensitivity appears only at a 4× uplift stress point |
 | Observational price response | Defensible variation, availability/promotion controls and identification strategy | Current Complete Journey price panel does not identify causal elasticity |
 | Dominick's replication | Verified randomization unit, treatment roster/reconstruction, experiment calendar, balance and correct inference | Not approved; Phase 6A–6D source and descriptive timing diagnostics complete, but assignment and exact experiment dates remain unverified |
-| Profit optimization | Valid incremental response or explicitly scenario-based response, costs, constraints, uncertainty and benchmark policies | Phase 7 scenario-based MILP built with no-action, uniform and high-value benchmarks; current economics remain illustrative, not causal ROI or actual profit |
-| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Deferred until Phase 8 customer-economics and policy-robustness outputs are complete |
+| Stakeholder delivery | Clear dashboard, reproducible report, data dictionary and limitations | Dashboard not yet implemented; suitable for a clearly labelled research interface, not a verified profit cockpit |
 
 ## Phase 4B — final holdout conclusion
 
@@ -28,44 +29,50 @@ The one-time final holdout workflow [48296003418](https://github.com/Harshithpat
 
 The holdout is consumed and must never be rerun or used to tune models. Full metrics and limitations are in [Phase 4B final holdout evaluation](PHASE4B_FINAL_HOLDOUT_EVALUATION.md).
 
-## Required work
+## Phase 8 — completed customer, product and scenario decision analysis
 
-### 1. Customer and product intelligence (Phase 8)
+The [Phase 8 workflow](https://github.com/Harshithpatali/PROFITMATH-AI/actions/runs/48297719302) passed source verification, eight unit tests, development-window analysis, aggregate-output validation and private Neon Object Storage uploads.
 
-Use the frozen Phase 4B purchase-day and receipt forecasts as a baseline for a coherent decision-science layer. Produce customer-level features in memory, aggregate customer value segments and product/category intelligence, and feed transparent scenario contribution estimates into constrained policies. Any customer-level outputs remain private; the public repository should contain aggregate findings only.
+- 2,498 customer profiles scored; 2,489 had positive forecast retailer receipts and formed the promotion decision population.
+- The high forecast-receipt tercile accounted for 71.13% of forecast receipts. This is model segmentation by predicted receipts, not profit segmentation.
+- Product/category analysis used classified merchandise only. The Phase 2E non-merchandise classes (gasoline/fuel and miscellaneous sales) were excluded from product rankings and separately disclosed.
+- Five policies were compared under a 3% forecast-receipt budget cap and 20% contact cap: no action, random 5%, forecast-value 5%, RFM-priority 5%, and scenario MILP.
+- Under conservative, base and optimistic assumptions, the MILP selected no offers. All three fixed-offer heuristics had negative expected scenario contribution.
+- Base uplift sensitivity first produced a positive MILP allocation at 4× the assumed response curve: 497 five-percent offers, 1,324.74 units of scenario contribution and 14,067.46 units of assumed promotional spend.
+- The scenario thresholds are not causal response estimates or observed company profit. They show what the current economic assumptions require before allocating budget.
 
-The forecast target is receipts, not profit. Apply explicitly stated gross-margin and cost scenarios to form a forecast-horizon contribution proxy. Response effects must remain scenario assumptions unless supported by valid experimental evidence.
+Full details: [Phase 8 report](PHASE8_CUSTOMER_PRODUCT_PROFIT_DECISIONS.md). The artifact contains eight aggregate-only files; household IDs, customer-level forecasts and allocations were not exported.
 
-### 2. Strengthen business decision evaluation
+## Remaining work
 
-Compare:
-- no action;
-- random uniform offers;
-- a historical-value/RFM heuristic;
-- constrained scenario optimization.
+### 1. Improve business-economics evidence
 
-Respect common budget, eligibility and contact caps. Report expected scenario contribution, spend, budget utilization, decision stability, sensitivity and policy regret. Make clear when policy-regret results are simulated under assumptions rather than empirical.
+Phase 8 is an executable decision-science simulator, but its response and cost inputs remain illustrative. Replace gross-margin, fulfilment/payment/service/returns, discount-funding, redemption, campaign-cost and response assumptions with defensible retailer or published evidence when available. Until then, keep all contribution outputs labelled as scenario results.
 
-### 3. Gate the Dominick's experiment replication
+Possible next research improvements:
+- quantify the receipt forecast error and recalibrate on a separate future dataset, not the consumed holdout;
+- investigate why household-level receipts underpredict and segment error remains substantial;
+- validate customer response through a properly randomized design if suitable assignment records are obtained;
+- document finance assumptions and perform a broader scenario/regret audit;
+- assess strategy performance on a future, separately governed time period.
+
+### 2. Gate the Dominick's experiment replication
 
 Phase 6E documents the public Study 1 design: randomization at the store–category-pair level across the 86-store field experiment, Control/Hi-Lo/EDLP conditions, a 26-week pre-test baseline and tests lasting at least 16 weeks. Abrams et al. report 378 Cereals-RTE store-week observations and 352 correctly recovered labels (93%), but this is aggregate validation, not the original assignment roster. The exact cereal-RTE start/end weeks and full assignment panel remain unverified.
 
 Do not infer assignment from outcome patterns and then claim randomization. Archive authoritative documentation before causal treatment-effect estimation.
 
-### 4. Calibrate scenario economics
+### 3. Stakeholder presentation layer
 
-The Phase 7/8 simulator uses illustrative inputs. Replace gross-margin, fulfilment/payment/service/returns, discount-funding, redemption, campaign-cost and response assumptions with documented retailer evidence when available. Without that evidence, publish a transparent scenario simulator, not actual profit or causal ROI.
-
-### 5. Release a stakeholder interface only after validation
-
-The interface should show source provenance, model version, time horizon, baseline comparisons, uncertainty, scenario assumptions, decision constraints and limitations. Provide aggregate downloads; do not expose private raw data or secrets.
+A research dashboard can now present the completed analytical outputs, but it must distinguish model forecasts from observed results and scenario contribution from realized profit. It should show validation window, model error, receipt underprediction, merchandise eligibility, scenario assumptions, budget/contact constraints and the no-action outcome prominently. Do not brand it as a validated profit cockpit.
 
 ## Portfolio claims that are currently safe
 
 - Built reproducible retail data acquisition, integrity and analytical-contract workflows.
 - Evaluated BG/NBD against historical purchase-rate baselines over four rolling-origin folds and one final chronological holdout; BG/NBD modestly improved purchase-day MAE on the holdout.
 - Evaluated a customer-specific historical receipt forecast against global-mean alternatives; the selected baseline was materially better on the final holdout, while still underpredicting aggregate receipts by 7.68%.
-- Built a scenario-based constrained allocation engine with no-action and heuristic benchmarks; assumptions are explicitly labelled and not presented as causal effects.
+- Connected frozen customer forecasts to classified-merchandise product/category analytics, RFM-style ranking and a constrained scenario optimizer.
+- Compared five targeting policies under common budget and contact constraints and identified model-implied break-even uplift requirements through sensitivity analysis.
 - Built observational price-support and endogeneity diagnostics and withheld causal elasticity claims where identification was not established.
 - Audited Dominick's sources and public study evidence; original assignment records and exact cereal experiment dates remain unverified.
 
@@ -79,4 +86,4 @@ The interface should show source provenance, model version, time horizon, baseli
 
 ## Current product direction
 
-**PROFITMATH AI is a retail customer intelligence and scenario-based decision-science research platform.** Its forecast models have passed rolling and one-time out-of-time evaluation, and its constrained optimizer is executable. The next analytical milestone is Phase 8: connect customer forecasts, product intelligence, scenario contribution economics and policy comparison. The stakeholder dashboard remains deliberately deferred.
+**PROFITMATH AI is a retail customer intelligence and scenario-based decision-science research platform.** It now has a completed one-time out-of-time forecasting assessment and an executable customer/product/decision layer. A research dashboard is the next presentation step; validated causal profit optimization remains a separate, evidence-dependent research goal.
