@@ -185,6 +185,77 @@ def gamma_gamma_screen(frame: pd.DataFrame, seed: int, bootstrap_replicates: int
     return result
 
 
+
+def forecast_calibration_bins(
+    predicted, actual, fold: int, target: str, model: str, bins: int = 10
+) -> list[dict]:
+    """Return aggregate out-of-fold calibration bins; never retain customer IDs."""
+    p = np.asarray(predicted, dtype=float)
+    y = np.asarray(actual, dtype=float)
+    if p.shape != y.shape or p.size == 0:
+        raise ValueError("Calibration arrays must be non-empty and aligned")
+    if not np.isfinite(p).all() or not np.isfinite(y).all():
+        raise ValueError("Calibration arrays must be finite")
+    frame = pd.DataFrame({"predicted": p, "actual": y})
+    bin_count = min(int(bins), len(frame))
+    frame["forecast_bin"] = pd.qcut(
+        frame["predicted"].rank(method="first"), q=bin_count, labels=False
+    ) + 1
+    output = []
+    for label, group in frame.groupby("forecast_bin", observed=True):
+        mean_predicted = float(group["predicted"].mean())
+        mean_actual = float(group["actual"].mean())
+        output.append({
+            "fold": int(fold),
+            "target": target,
+            "model": model,
+            "forecast_bin": int(label),
+            "households": int(len(group)),
+            "mean_predicted": mean_predicted,
+            "mean_actual": mean_actual,
+            "mean_error_actual_minus_predicted": mean_actual - mean_predicted,
+            "actual_to_predicted_ratio": (
+                mean_actual / mean_predicted if mean_predicted > 0 else None
+            ),
+        })
+    return output
+
+
+def forecast_error_distribution(
+    predicted, actual, fold: int, target: str, model: str,
+    seed: int, replicates: int = 500,
+) -> dict:
+    """Summarise rolling-origin forecast errors and bootstrap MAE uncertainty."""
+    p = np.asarray(predicted, dtype=float)
+    y = np.asarray(actual, dtype=float)
+    if p.shape != y.shape or p.size == 0:
+        raise ValueError("Forecast arrays must be non-empty and aligned")
+    if not np.isfinite(p).all() or not np.isfinite(y).all():
+        raise ValueError("Forecast arrays must be finite")
+    residual = y - p
+    absolute = np.abs(residual)
+    rng = np.random.default_rng(seed)
+    boot = np.empty(replicates, dtype=float)
+    for index in range(replicates):
+        sample = rng.integers(0, len(absolute), len(absolute))
+        boot[index] = float(np.mean(absolute[sample]))
+    return {
+        "fold": int(fold),
+        "target": target,
+        "model": model,
+        "households": int(len(p)),
+        "mae": float(absolute.mean()),
+        "mae_bootstrap_95ci_low": float(np.quantile(boot, 0.025)),
+        "mae_bootstrap_95ci_high": float(np.quantile(boot, 0.975)),
+        "mean_signed_error_actual_minus_predicted": float(residual.mean()),
+        "median_signed_error_actual_minus_predicted": float(np.median(residual)),
+        "residual_p05": float(np.quantile(residual, 0.05)),
+        "residual_p95": float(np.quantile(residual, 0.95)),
+        "absolute_error_p90": float(np.quantile(absolute, 0.90)),
+        "absolute_error_p95": float(np.quantile(absolute, 0.95)),
+    }
+
+
 def paired_mae_difference_ci(predicted, baseline, actual, seed: int, replicates: int = 500) -> list[float]:
     p = np.asarray(predicted, dtype=float)
     b = np.asarray(baseline, dtype=float)
@@ -276,6 +347,8 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
 
     fold_rows = []
     mae_difference_rows = []
+    calibration_rows = []
+    error_distribution_rows = []
     fold_summaries = []
     for split in splits:
         fold = split["fold"]
@@ -375,6 +448,19 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
                 "bootstrap_95ci_low": interval[0], "bootstrap_95ci_high": interval[1],
             })
 
+        for target, predictions, actual_values in (
+            ("purchase_days", purchase_predictions, actual_events),
+            ("retailer_receipts", receipt_predictions, actual_receipts),
+        ):
+            for model_name, predicted_values in predictions.items():
+                calibration_rows.extend(forecast_calibration_bins(
+                    predicted_values, actual_values, fold, target, model_name, bins=10
+                ))
+                error_distribution_rows.append(forecast_error_distribution(
+                    predicted_values, actual_values, fold, target, model_name,
+                    seed=seed + 50000 + 1000 * fold + len(error_distribution_rows),
+                ))
+
         fold_summaries.append({
             **split,
             "training_households": int(len(scored)),
@@ -392,6 +478,10 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
     deltas_frame = pd.DataFrame(mae_difference_rows)
     metrics_frame.to_csv(output_dir / "phase4b_rolling_origin_fold_metrics.csv", index=False)
     deltas_frame.to_csv(output_dir / "phase4b_rolling_origin_mae_differences.csv", index=False)
+    calibration_frame = pd.DataFrame(calibration_rows)
+    error_distribution_frame = pd.DataFrame(error_distribution_rows)
+    calibration_frame.to_csv(output_dir / "phase4b_rolling_origin_calibration.csv", index=False)
+    error_distribution_frame.to_csv(output_dir / "phase4b_rolling_origin_uncertainty.csv", index=False)
 
     receipt_metrics = metrics_frame.loc[metrics_frame["target"] == "retailer_receipts"]
     model_summary = (
@@ -428,6 +518,16 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
             metrics_frame["target"] == "purchase_days"
         ]),
         "retailer_receipt_model_summary": json_records(model_summary),
+        "forecast_calibration": {
+            "method": "Ten equal-count bins within each rolling-origin fold, based only on out-of-fold predictions.",
+            "outputs": "phase4b_rolling_origin_calibration.csv",
+            "interpretation": "Compare mean predicted and observed values within each bin. These diagnostics do not establish individual-level calibration or future predictive coverage.",
+        },
+        "forecast_uncertainty": {
+            "method": "Fold-level household bootstrap intervals for MAE plus empirical signed and absolute residual quantiles.",
+            "outputs": "phase4b_rolling_origin_uncertainty.csv",
+            "interpretation": "Residual quantiles describe historical rolling-validation errors. They are not guaranteed 95% predictive intervals for the final 107-unit horizon.",
+        },
         "best_receipt_candidate_across_all_folds": best_model,
         "selection_rule": "Mean fold MAE over all four rolling validation windows; models absent from any fold are not eligible for ranking. This selects a development candidate only; the final 15% remains sealed.",
         "interpretation": "Monetary target is SALES_VALUE retailer receipts, not gross margin, contribution profit or customer lifetime profit.",
@@ -442,6 +542,8 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
             "phase4b_rolling_origin_summary.json",
             "phase4b_rolling_origin_fold_metrics.csv",
             "phase4b_rolling_origin_mae_differences.csv",
+            "phase4b_rolling_origin_calibration.csv",
+            "phase4b_rolling_origin_uncertainty.csv",
         ],
     }
     (output_dir / "phase4b_rolling_origin_summary.json").write_text(
@@ -449,6 +551,8 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
     )
     print(json.dumps({
         "phase": summary["phase"], "folds": len(splits),
+        "calibration_rows": len(calibration_frame),
+        "uncertainty_rows": len(error_distribution_frame),
         "best_receipt_candidate_across_all_folds": best_model,
         "retailer_receipt_model_summary": summary["retailer_receipt_model_summary"],
         "final_holdout_customer_rows_materialized": False,
