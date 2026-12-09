@@ -3,7 +3,7 @@ name: Phase 5C — Observed-purchase demand baseline and price support
 on:
   workflow_dispatch:
   push:
-    branches: [phase5c-observed-demand-baseline]
+    branches: [main]
     paths:
       - '.github/workflows/phase5c-observed-demand-baseline.yml'
       - 'scripts/phase5c_observed_demand_baseline.py'
