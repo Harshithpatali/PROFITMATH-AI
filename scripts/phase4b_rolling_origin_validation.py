@@ -498,7 +498,7 @@ def run(input_path: Path, output_dir: Path, seed: int = 20261209) -> dict:
     eligible_models = eligible_models.sort_values("mean_fold_mae")
     best_model = str(eligible_models.iloc[0]["model"]) if len(eligible_models) else None
     summary = {
-        "phase": "4B", "version": "1.0.0",
+        "phase": "4B", "version": "1.1.0",
         "status": "expanding_window_rolling_origin_validation",
         "source": {
             "input_file": input_path.name, "source_sha256": sha256_file(input_path),
