@@ -2,11 +2,11 @@
 
 ## Objective
 
-Extend the single Phase 3/4 chronological validation into four rolling-origin evaluations for repeat purchase days and retailer receipts. The goal is to test whether the candidate models and baselines are temporally stable before any final holdout is opened.
+Evaluate repeat purchase-day and retailer-receipt forecasts through four expanding-window backtests, then assess frozen model choices once on a final chronological holdout.
 
 ## Split design
 
-The workflow uses four expanding-window folds over the ordered distinct DAY indices:
+The rolling workflow uses four expanding-window folds over ordered distinct DAY indices:
 
 | Fold | Training share | Validation share |
 |---|---:|---:|
@@ -15,28 +15,22 @@ The workflow uses four expanding-window folds over the ordered distinct DAY indi
 | 3 | First 65% | Next 10% |
 | 4 | First 75% | Next 10% |
 
-The last validation window ends at 85% of distinct DAY values. The final 15% is sealed: only the ordered distinct DAY values are read to set boundaries; no customer identifiers, transactions, labels, predictions or metrics from that final interval are materialized.
+The last rolling validation window ends at 85% of distinct DAY values. During model development, no customer-level outcomes from the final 15% were materialized.
 
 Each fold re-aggregates one household purchase-day event, fits on that fold's expanding training history and evaluates the next non-overlapping interval. Customers first seen in validation are counted but remain outside the history-based scoreable cohort.
 
 ## Targets and baselines
 
-1. **Purchase days:** compare BG/NBD expected purchase-days with the historical purchase-day rate and a zero baseline.
-2. **Retailer receipts:** compare historical purchase rate × customer mean day receipts, historical purchase rate × global mean, BG/NBD × global mean, and BG/NBD × Gamma-Gamma when the same frequency/monetary independence gate passes.
+1. **Purchase days:** BG/NBD expected purchase-days compared with historical purchase-day rate and zero.
+2. **Retailer receipts:** historical purchase rate × customer mean day receipts, historical purchase rate × global mean, BG/NBD × global mean, and BG/NBD × Gamma-Gamma when the fold-specific frequency/monetary screen passes.
 
-A household purchase-day is positive eligible SALES_VALUE summed across all item lines and baskets on a given DAY. This is not gross margin, contribution profit or customer lifetime profit.
+A household purchase-day is positive eligible SALES_VALUE summed across item lines and baskets on a given DAY. This is not gross margin, contribution profit or customer lifetime profit.
 
-Gamma-Gamma is assessed separately within each fold. It is fitted only when the predeclared screen abs(Spearman rho) < 0.10 and a 95% customer-bootstrap interval containing zero passes. Passing this necessary screen does not prove all Gamma-Gamma assumptions.
+Gamma-Gamma is assessed separately within each fold. Passing the predeclared independence screen is necessary, not sufficient, for using the model.
 
-## Evaluation and selection
+## Rolling-origin results
 
-For each fold and model, report MAE, RMSE, signed mean error, actual and predicted totals. Paired customer-bootstrap intervals report MAE differences against the historical-rate × customer-mean baseline. Rank retailer-receipt candidates by mean fold MAE only when the model is available in all four folds.
-
-The best candidate from these rolling windows is a development selection only. The final 15% remains sealed for a single later assessment after model and policy freeze.
-
-## Results from the completed run
-
-The four-fold workflow completed successfully on the 2,595,732-row Phase 2E analytical contract. The final 15% remained sealed.
+The four-fold workflow completed successfully on the 2,595,732-row Phase 2E analytical contract.
 
 | Target | Model | Folds | Mean fold MAE | Mean fold RMSE |
 |---|---|---:|---:|---:|
@@ -47,21 +41,29 @@ The four-fold workflow completed successfully on the 2,595,732-row Phase 2E anal
 | Retailer receipts | Historical rate × global mean | 4 | 218.5837 | 336.9753 |
 | Retailer receipts | BG/NBD × Gamma-Gamma | 2 | 143.1876 | 226.7764 |
 
-BG/NBD had lower mean fold MAE than the historical-rate baseline for purchase days. For retailer receipts, historical-rate × customer-mean was the best candidate available in all four folds. Gamma-Gamma passed its fold-specific screen in only two folds, so its lower two-fold mean is not comparable and it was excluded from overall selection.
+BG/NBD had lower mean fold MAE than historical-rate for purchase days. Historical-rate × customer-mean was the best receipt candidate available in all four folds. Gamma-Gamma passed its fold-specific screen in only two folds and was excluded from cross-fold selection.
 
-These results select a development candidate only. They do not open the final holdout or establish lifetime profit.
+## Final holdout: completed once
 
-## Outputs
+The selected models and their configuration were frozen and evaluated once on the remaining 15% of DAY indices (604 development days; holdout DAY indices 605–711, 107 units).
 
-- phase4b_rolling_origin_summary.json
-- phase4b_rolling_origin_fold_metrics.csv
-- phase4b_rolling_origin_mae_differences.csv
+| Target | Frozen model | Holdout MAE | Holdout RMSE | Holdout WAPE |
+|---|---|---:|---:|---:|
+| Purchase days | BG/NBD, penalizer 0.01 | 5.7337 | 8.5778 | 38.88% |
+| Retailer receipts | Historical rate × customer mean | 234.3873 | 358.7355 | 41.42% |
 
-No household-level prediction file is produced. Aggregated results are uploaded to private Neon Object Storage and retained as a GitHub Actions artifact.
+On the 2,498-household scoreable cohort:
+- BG/NBD purchase-day MAE was 0.1493 lower than historical rate; paired household-bootstrap 95% interval for the difference was [-0.2212, -0.0867].
+- The selected receipt model's MAE was 103.8616 lower than historical rate × global mean and 96.8067 lower than BG/NBD × global mean; both paired intervals excluded zero.
+- The selected receipt model underpredicted aggregate retailer receipts by 7.68%.
+- Holdout receipt MAE was higher than rolling-development mean MAE (234.39 versus 150.25); this deterioration must remain visible in portfolio interpretation.
+
+See [the full final holdout report](PHASE4B_FINAL_HOLDOUT_EVALUATION.md) and [the one-time workflow](../.github/workflows/phase4b-final-holdout.yml). The workflow's private write-once marker prevents another scoring run. Do not rerun or retune using this interval.
 
 ## Limitations
 
 - SALES_VALUE is retailer receipts, not customer-paid spend, gross profit or contribution profit.
-- Households without a positive eligible development purchase-day cannot be scored by this history-based design.
+- Households without eligible development purchase history cannot be scored by this history-based design.
 - Sequential DAY indices are not calendar dates.
-- Rolling-origin evaluation is necessary but does not replace a final sealed holdout evaluation.
+- Four rolling folds and one final holdout are evidence for forecast performance, not lifetime value or profit.
+- The final holdout has been consumed; any future model development must use newly acquired data or a separately governed future period, not re-open this holdout.
