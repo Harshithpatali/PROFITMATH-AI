@@ -1,0 +1,36 @@
+name: PROFITMATH AI — Dashboard Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app.py'
+      - 'data/reference/phase8_dashboard_snapshot.json'
+      - 'requirements.txt'
+      - 'tests/test_dashboard.py'
+      - '.github/workflows/phase8-dashboard-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profitmath-dashboard-checks
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dashboard test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install 'pandas==2.2.3' 'numpy==1.26.4' 'streamlit>=1.41,<2'
+      - name: Compile dashboard
+        run: python -m py_compile app.py tests/test_dashboard.py
+      - name: Run dashboard and snapshot tests
+        run: python -m unittest discover -s tests -p 'test_dashboard.py' -v
