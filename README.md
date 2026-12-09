@@ -89,3 +89,7 @@ See [docs/RESEARCH_SPEC.md](docs/RESEARCH_SPEC.md) and [docs/EDA_PLAN.md](docs/E
 ## Phase 4 — monetary customer value
 
 See [docs/PHASE4_MONETARY_VALUE.md](docs/PHASE4_MONETARY_VALUE.md). Run [Phase 4 — Monetary Customer Value and Expected Retailer Receipts](.github/workflows/phase4-monetary-value.yml) from GitHub Actions. It downloads the immutable Phase 2E analytical contract from private B2, builds development-only BG/NBD and conditional Gamma-Gamma candidate forecasts, compares monetary baselines on the next chronological validation window, and uploads derived outputs to private Neon Object Storage. `SALES_VALUE` remains retailer receipts—not verified customer-paid spend or profit. The final chronological holdout is not queried for customer-level data.
+
+## Phase 5D — price-response feasibility
+
+See [Phase 5D — Price-response feasibility and identification diagnostics](docs/PHASE5D_PRICE_RESPONSE_FEASIBILITY.md). The study quantifies within-product-store price support and descriptive price/quantity associations while explicitly assessing simultaneity, endogenous purchase-day selection, omitted availability and promotion controls, and the absence of a credible instrument or randomized price variation. The available quantity-weighted daily price candidates are jointly constructed with same-day quantities. No causal elasticity is estimated and all price, zero-demand and promotion gates remain closed. The final chronological 15% remains sealed.
