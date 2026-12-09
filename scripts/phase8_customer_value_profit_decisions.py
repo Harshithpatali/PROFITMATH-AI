@@ -160,8 +160,12 @@ def forecast_category_sales(
         raise RuntimeError("Not enough development-only category forecast validation folds")
 
     method_errors = {method: {"absolute_error": 0.0, "actual_total": 0.0} for method in methods}
-    category_errors: dict[tuple[str, str], dict[str, float]] = {
-        key: {"absolute_error": 0.0, "actual_total": 0.0} for key in category_keys
+    category_errors: dict[tuple[str, str], dict[str, dict[str, float]]] = {
+        key: {
+            method: {"absolute_error": 0.0, "actual_total": 0.0}
+            for method in methods
+        }
+        for key in category_keys
     }
     fold_rows = []
     for fold_number, (train_end, validation_end) in enumerate(folds, start=1):
@@ -178,9 +182,8 @@ def forecast_category_sales(
                 fold_totals[method]["actual_total"] += actual_total
                 method_errors[method]["absolute_error"] += absolute_error
                 method_errors[method]["actual_total"] += actual_total
-                if method == methods[0]:
-                    category_errors[key]["absolute_error"] += absolute_error
-                    category_errors[key]["actual_total"] += actual_total
+                category_errors[key][method]["absolute_error"] += absolute_error
+                category_errors[key][method]["actual_total"] += actual_total
         for method in methods:
             absolute_error = fold_totals[method]["absolute_error"]
             actual_total = fold_totals[method]["actual_total"]
@@ -215,7 +218,7 @@ def forecast_category_sales(
     output_rows = []
     for (department, commodity), values in series_by_key.items():
         forecast = make_prediction(values, horizon, selected_method)
-        errors = category_errors[(department, commodity)]
+        errors = category_errors[(department, commodity)][selected_method]
         output_rows.append({
             "department": department,
             "commodity": commodity,
