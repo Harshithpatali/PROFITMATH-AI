@@ -441,8 +441,7 @@ with tab_customers:
         "share_of_forecast_sales_pct": "Share of forecast sales (%)",
     })
     st.bar_chart(
-        share_table.set_index("Customer group")[["Share of forecast sales (%)"]],
-        y="Share of forecast sales (%)",
+        share_table.set_index("Customer group")[["Share of forecast sales (%)"]]
     )
     st.dataframe(share_table, hide_index=True, use_container_width=True)
     st.success(
